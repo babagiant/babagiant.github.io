@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2026年のよかったやつ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            color-scheme: dark;
+        }
+        body {
+            background-color: #09090b;
+            color: #f4f4f5;
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            overflow-x: hidden;
+        }
+        .font-mono-code {
+            font-family: 'JetBrains Mono', monospace, Consolas, Monaco, 'Courier New';
+        }
+        /* Warm-to-cool ambient backdrop matching the grid gradient */
+        .ambient-bg {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            background:
+                radial-gradient(circle at 20% 12%, rgba(220, 38, 38, 0.14), transparent 42%),
+                radial-gradient(circle at 80% 35%, rgba(217, 119, 6, 0.10), transparent 42%),
+                radial-gradient(circle at 50% 90%, rgba(29, 78, 216, 0.15), transparent 48%),
+                #09090b;
+        }
+        .album-card {
+            opacity: 0;
+            transform: translateY(18px);
+            transition:
+                opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 0.3s ease,
+                background-color 0.3s ease,
+                box-shadow 0.3s ease;
+        }
+        .album-card.is-visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .embed-wrapper {
+            background-color: #18181b;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .embed-wrapper iframe {
+            display: block;
+            border-radius: 12px;
+        }
+        .swatch-btn {
+            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, opacity 0.2s ease;
+        }
+        .swatch-btn.is-active {
+            transform: scale(1.16);
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.95), 0 0 14px rgba(255, 255, 255, 0.3);
+            z-index: 1;
+        }
+    </style>
+</head>
+<body class="min-h-screen px-4 pt-6 pb-32 sm:px-6 sm:pt-8 sm:pb-28 lg:px-8 antialiased selection:bg-rose-500/30 selection:text-rose-200">
+    <div class="ambient-bg" aria-hidden="true"></div>
+
+    <div class="max-w-5xl mx-auto">
+        <!-- 1-Column Layout (Sorted Warm Red -> Amber/Ochre -> Neutral Gray -> Cool Blue) -->
+        <main class="grid grid-cols-1 gap-6" id="gallery">
+
+            <!-- Katherine Priddy / These Frightening Machines (#9f0005) -->
+            <article class="album-card group flex flex-col justify-between rounded-2xl bg-white/[0.035] backdrop-blur-md border border-white/10 hover:border-white/25 hover:bg-white/[0.055] p-4 sm:p-5 shadow-xl shadow-black/40">
+                <div>
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div class="min-w-0">
+                            <h2 class="text-lg sm:text-xl font-bold text-zinc-100 leading-snug" title="These Frightening Machines">These Frightening Machines</h2>
+                            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5" title="Katherine Priddy">Katherine Priddy</p>
+                        </div>
+                        <a href="https://open.spotify.com/intl-ja/album/55rUaoBod5UiqLtCcRrCH8?si=xzTokQobSdKI8kDhuguU1Q" target="_blank" rel="noopener noreferrer" aria-label="Spotifyで開く: Katherine Priddy / These Frightening Machines" class="shrink-0 p-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors" title="Spotifyで開く">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H8M17 7V16"/></svg>
+                        </a>
+                    </div>
+                    <div class="embed-wrapper" style="background-color: #610000;">
+                        <iframe src="https://open.spotify.com/embed/album/55rUaoBod5UiqLtCcRrCH8?utm_source=generator" width="100%" height="392" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+                    </div>
+                </div>
+                <p class="mt-4 pt-3.5 border-t border-white/10 text-sm sm:text-base text-zinc-300 leading-relaxed">
+                    なんですかね、性癖
+                </p>
+            </article>
+
+            <!-- paranoid void / Action (#9b1a13) -->
+            <article class="album-card group flex flex-col justify-between rounded-2xl bg-white/[0.035] backdrop-blur-md border border-white/10 hover:border-white/25 hover:bg-white/[0.055] p-4 sm:p-5 shadow-xl shadow-black/40">
+                <div>
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div class="min-w-0">
+                            <h2 class="text-lg sm:text-xl font-bold text-zinc-100 leading-snug" title="Action">Action</h2>
+                            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5" title="paranoid void">paranoid void</p>
+                        </div>
+                        <a href="https://open.spotify.com/intl-ja/album/1fkJYPQFiV5aki0Zs6pkM4?si=kV-Ywi0zQKS1hc-KyLhuUg" target="_blank" rel="noopener noreferrer" aria-label="Spotifyで開く: paranoid void / Action" class="shrink-0 p-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors" title="Spotifyで開く">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H8M17 7V16"/></svg>
+                        </a>
+                    </div>
+                    <div class="embed-wrapper" style="background-color: #610000;">
+                        <iframe src="https://open.spotify.com/embed/album/1fkJYPQFiV5aki0Zs6pkM4?utm_source=generator" width="100%" height="392" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+                    </div>
+                </div>
+                <p class="mt-4 pt-3.5 border-t border-white/10 text-sm sm:text-base text-zinc-300 leading-relaxed">
+                    今年一番聴いたので来年も引き続き聴いていきます
+                </p>
+            </article>
+
+            <!-- Jeff Parker ETA IVtet / Happy Today (#7d4142) -->
+            <article class="album-card group flex flex-col justify-between rounded-2xl bg-white/[0.035] backdrop-blur-md border border-white/10 hover:border-white/25 hover:bg-white/[0.055] p-4 sm:p-5 shadow-xl shadow-black/40">
+                <div>
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div class="min-w-0">
+                            <h2 class="text-lg sm:text-xl font-bold text-zinc-100 leading-snug" title="Happy Today">Happy Today</h2>
+                            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5" title="Jeff Parker ETA IVtet">Jeff Parker ETA IVtet</p>
+                        </div>
+                        <a href="https://open.spotify.com/intl-ja/album/7xKtU1vdSzOYxoJq9kiBdD?si=GabXINRlQ4itMF7rDD_Vqw" target="_blank" rel="noopener noreferrer" aria-label="Spotifyで開く: Jeff Parker ETA IVtet / Happy Today" class="shrink-0 p-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors" title="Spotifyで開く">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H8M17 7V16"/></svg>
+                        </a>
+                    </div>
+                    <div class="embed-wrapper" style="background-color: #571e21;">
+                        <iframe src="https://open.spotify.com/embed/album/7xKtU1vdSzOYxoJq9kiBdD?utm_source=generator" width="100%" height="392" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+                    </div>
+                </div>
+                <p class="mt-4 pt-3.5 border-t border-white/10 text-sm sm:text-base text-zinc-300 leading-relaxed">
+                    誠実
+                </p>
+            </article>
+
+            <!-- Akusumi / Terra Incognita (#932d00) -->
+            <article class="album-card group flex flex-col justify-between rounded-2xl bg-white/[0.035] backdrop-blur-md border border-white/10 hover:border-white/25 hover:bg-white/[0.055] p-4 sm:p-5 shadow-xl shadow-black/40">
+                <div>
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div class="min-w-0">
+                            <h2 class="text-lg sm:text-xl font-bold text-zinc-100 leading-snug" title="Terra Incognita">Terra Incognita</h2>
+                            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5" title="Akusumi">Akusumi</p>
+                        </div>
+                        <a href="https://open.spotify.com/intl-ja/album/0uNaDvqUwpRcuE0kEyUrAx?si=Pj0cf6fBTIa-BVGAUJCmeQ" target="_blank" rel="noopener noreferrer" aria-label="Spotifyで開く: Akusumi / Terra Incognita" class="shrink-0 p-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors" title="Spotifyで開く">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H8M17 7V16"/></svg>
+                        </a>
+                    </div>
+                    <div class="embed-wrapper" style="background-color: #610300;">
+                        <iframe src="https://open.spotify.com/embed/album/0uNaDvqUwpRcuE0kEyUrAx?utm_source=generator" width="100%" height="392" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+                    </div>
+                </div>
+                <p class="mt-4 pt-3.5 border-t border-white/10 text-sm sm:text-base text-zinc-300 leading-relaxed">
+                    なんだろう、完全メシみたい
+                </p>
+            </article>
+
+            <!-- Bonner Kramer・Thurston Moore / They Came Like Swallows (#824000) -->
+            <article class="album-card group flex flex-col justify-between rounded-2xl bg-white/[0.035] backdrop-blur-md border border-white/10 hover:border-white/25 hover:bg-white/[0.055] p-4 sm:p-5 shadow-xl shadow-black/40">
+                <div>
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div class="min-w-0">
+                            <h2 class="text-lg sm:text-xl font-bold text-zinc-100 leading-snug" title="They Came Like Swallows">They Came Like Swallows</h2>
+                            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5" title="Bonner Kramer・Thurston Moore">Bonner Kramer・Thurston Moore</p>
+                        </div>
+                        <a href="https://open.spotify.com/intl-ja/album/4u91SNh1dkcdZjjTWTaYwm?si=pBpmmlBYR0eb6KCC5baL3A" target="_blank" rel="noopener noreferrer" aria-label="Spotifyで開く: Bonner Kramer・Thurston Moore / They Came Like Swallows" class="shrink-0 p-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors" title="Spotifyで開く">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H8M17 7V16"/></svg>
+                        </a>
+                    </div>
+                    <div class="embed-wrapper" style="background-color: #581f00;">
+                        <iframe src="https://open.spotify.com/embed/album/4u91SNh1dkcdZjjTWTaYwm?utm_source=generator" width="100%" height="392" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+                    </div>
+                </div>
+                <p class="mt-4 pt-3.5 border-t border-white/10 text-sm sm:text-base text-zinc-300 leading-relaxed">
+                    すんません好きなもので
+                </p>
+            </article>
+
+            <!-- Jeremiah Chiu / Edge Conditions (#665018) -->
+            <article class="album-card group flex flex-col justify-between rounded-2xl bg-white/[0.035] backdrop-blur-md border border-white/10 hover:border-white/25 hover:bg-white/[0.055] p-4 sm:p-5 shadow-xl shadow-black/40">
+                <div>
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div class="min-w-0">
+                            <h2 class="text-lg sm:text-xl font-bold text-zinc-100 leading-snug" title="Edge Conditions">Edge Conditions</h2>
+                            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5" title="Jeremiah Chiu">Jeremiah Chiu</p>
+                        </div>
+                        <a href="https://open.spotify.com/intl-ja/album/2ahjn6gy7MsH1lUNMXfKi0?si=JFoNpVQaQhWWTNRwGeTzRQ" target="_blank" rel="noopener noreferrer" aria-label="Spotifyで開く: Jeremiah Chiu / Edge Conditions" class="shrink-0 p-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors" title="Spotifyで開く">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H8M17 7V16"/></svg>
+                        </a>
+                    </div>
+                    <div class="embed-wrapper" style="background-color: #432f00;">
+                        <iframe src="https://open.spotify.com/embed/album/2ahjn6gy7MsH1lUNMXfKi0?utm_source=generator" width="100%" height="392" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+                    </div>
+                </div>
+                <p class="mt-4 pt-3.5 border-t border-white/10 text-sm sm:text-base text-zinc-300 leading-relaxed">
+                    曲名のセンスが Floating Points よりいい
+                </p>
+            </article>
+
+            <!-- Geir Sundstol・Knut Reiersrud / Purcell, sannhet, løgnog dårlig hukommelse (#5b533b) -->
+            <article class="album-card group flex flex-col justify-between rounded-2xl bg-white/[0.035] backdrop-blur-md border border-white/10 hover:border-white/25 hover:bg-white/[0.055] p-4 sm:p-5 shadow-xl shadow-black/40">
+                <div>
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div class="min-w-0">
+                            <h2 class="text-lg sm:text-xl font-bold text-zinc-100 leading-snug" title="Purcell, sannhet, løgnog dårlig hukommelse">Purcell, sannhet, løgnog dårlig hukommelse</h2>
+                            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5" title="Geir Sundstol・Knut Reiersrud">Geir Sundstol・Knut Reiersrud</p>
+                        </div>
+                        <a href="https://open.spotify.com/intl-ja/album/1ufaacDzeeeIQyDN07tDSi?si=r8J2HCFiTFO_ySfTYlgShg" target="_blank" rel="noopener noreferrer" aria-label="Spotifyで開く: Geir Sundstol・Knut Reiersrud / Purcell, sannhet, løgnog dårlig hukommelse" class="shrink-0 p-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors" title="Spotifyで開く">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H8M17 7V16"/></svg>
+                        </a>
+                    </div>
+                    <div class="embed-wrapper" style="background-color: #3a321c;">
+                        <iframe src="https://open.spotify.com/embed/album/1ufaacDzeeeIQyDN07tDSi?utm_source=generator" width="100%" height="392" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+                    </div>
+                </div>
+                <p class="mt-4 pt-3.5 border-t border-white/10 text-sm sm:text-base text-zinc-300 leading-relaxed">
+                    この音楽が描く土地と時間にファストトラベルしたい
+                </p>
+            </article>
+
+            <!-- Wendy Eisenberg / Wweennddyy Eeiisseennbbeerrgg (#54544d) -->
+            <article class="album-card group flex flex-col justify-between rounded-2xl bg-white/[0.035] backdrop-blur-md border border-white/10 hover:border-white/25 hover:bg-white/[0.055] p-4 sm:p-5 shadow-xl shadow-black/40">
+                <div>
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div class="min-w-0">
+                            <h2 class="text-lg sm:text-xl font-bold text-zinc-100 leading-snug" title="Wweennddyy Eeiisseennbbeerrgg">Wweennddyy Eeiisseennbbeerrgg</h2>
+                            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5" title="Wendy Eisenberg">Wendy Eisenberg</p>
+                        </div>
+                        <a href="https://open.spotify.com/intl-ja/album/0iaBoMzwVsXaJua0zD1yaX?si=47w-me7lR7-a4Xg1ABrWUw" target="_blank" rel="noopener noreferrer" aria-label="Spotifyで開く: Wendy Eisenberg / Wweennddyy Eeiisseennbbeerrgg" class="shrink-0 p-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors" title="Spotifyで開く">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H8M17 7V16"/></svg>
+                        </a>
+                    </div>
+                    <div class="embed-wrapper" style="background-color: #33332d;">
+                        <iframe src="https://open.spotify.com/embed/album/0iaBoMzwVsXaJua0zD1yaX?utm_source=generator" width="100%" height="392" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+                    </div>
+                </div>
+                <p class="mt-4 pt-3.5 border-t border-white/10 text-sm sm:text-base text-zinc-300 leading-relaxed">
+                    空気とにおいに安心する
+                </p>
+            </article>
+
+            <!-- D.A.N. / (SILHOUETTE) (#535353) -->
+            <article class="album-card group flex flex-col justify-between rounded-2xl bg-white/[0.035] backdrop-blur-md border border-white/10 hover:border-white/25 hover:bg-white/[0.055] p-4 sm:p-5 shadow-xl shadow-black/40">
+                <div>
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div class="min-w-0">
+                            <h2 class="text-lg sm:text-xl font-bold text-zinc-100 leading-snug" title="(SILHOUETTE)">(SILHOUETTE)</h2>
+                            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5" title="D.A.N.">D.A.N.</p>
+                        </div>
+                        <a href="https://open.spotify.com/intl-ja/album/7g8FxgxZ6BURthvWYZH69T?si=m-bXewcCTuSlQnCLVJchXA" target="_blank" rel="noopener noreferrer" aria-label="Spotifyで開く: D.A.N. / (SILHOUETTE)" class="shrink-0 p-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors" title="Spotifyで開く">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H8M17 7V16"/></svg>
+                        </a>
+                    </div>
+                    <div class="embed-wrapper" style="background-color: #333333;">
+                        <iframe src="https://open.spotify.com/embed/album/7g8FxgxZ6BURthvWYZH69T?utm_source=generator" width="100%" height="392" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+                    </div>
+                </div>
+                <p class="mt-4 pt-3.5 border-t border-white/10 text-sm sm:text-base text-zinc-300 leading-relaxed">
+                    音のルックスが性癖に刺さる
+                </p>
+            </article>
+
+            <!-- H.Takahashi / Sea Meditation (#00587a) -->
+            <article class="album-card group flex flex-col justify-between rounded-2xl bg-white/[0.035] backdrop-blur-md border border-white/10 hover:border-white/25 hover:bg-white/[0.055] p-4 sm:p-5 shadow-xl shadow-black/40">
+                <div>
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div class="min-w-0">
+                            <h2 class="text-lg sm:text-xl font-bold text-zinc-100 leading-snug" title="Sea Meditation">Sea Meditation</h2>
+                            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5" title="H.Takahashi">H.Takahashi</p>
+                        </div>
+                        <a href="https://open.spotify.com/intl-ja/album/5aZZj3EVSHxTbtU8yrGXzg?si=E7ujVpXBSc-t586jTblKig" target="_blank" rel="noopener noreferrer" aria-label="Spotifyで開く: H.Takahashi / Sea Meditation" class="shrink-0 p-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors" title="Spotifyで開く">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H8M17 7V16"/></svg>
+                        </a>
+                    </div>
+                    <div class="embed-wrapper" style="background-color: #003454;">
+                        <iframe src="https://open.spotify.com/embed/album/5aZZj3EVSHxTbtU8yrGXzg?utm_source=generator" width="100%" height="392" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+                    </div>
+                </div>
+                <p class="mt-4 pt-3.5 border-t border-white/10 text-sm sm:text-base text-zinc-300 leading-relaxed">
+                    インドア人間にとっての最適化された海
+                </p>
+            </article>
+
+            <!-- Okonski / Entrance Music (#00558a) -->
+            <article class="album-card group flex flex-col justify-between rounded-2xl bg-white/[0.035] backdrop-blur-md border border-white/10 hover:border-white/25 hover:bg-white/[0.055] p-4 sm:p-5 shadow-xl shadow-black/40">
+                <div>
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div class="min-w-0">
+                            <h2 class="text-lg sm:text-xl font-bold text-zinc-100 leading-snug" title="Entrance Music">Entrance Music</h2>
+                            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5" title="Okonski">Okonski</p>
+                        </div>
+                        <a href="https://open.spotify.com/intl-ja/album/4VNA1yRahY0ARwiuMuMHzw?si=GtGmGsAETzKnhBo9IRBcjA" target="_blank" rel="noopener noreferrer" aria-label="Spotifyで開く: Okonski / Entrance Music" class="shrink-0 p-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors" title="Spotifyで開く">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H8M17 7V16"/></svg>
+                        </a>
+                    </div>
+                    <div class="embed-wrapper" style="background-color: #003162;">
+                        <iframe src="https://open.spotify.com/embed/album/4VNA1yRahY0ARwiuMuMHzw?utm_source=generator" width="100%" height="392" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+                    </div>
+                </div>
+                <p class="mt-4 pt-3.5 border-t border-white/10 text-sm sm:text-base text-zinc-300 leading-relaxed">
+                    通して聴いてると毎回 Summer Storm という曲のキラキラに泣かされる
+                </p>
+            </article>
+
+            <!-- CHO CO PA CO CHO CO QUIN QUIN / Synthetic海岸 (#235291) -->
+            <article class="album-card group flex flex-col justify-between rounded-2xl bg-white/[0.035] backdrop-blur-md border border-white/10 hover:border-white/25 hover:bg-white/[0.055] p-4 sm:p-5 shadow-xl shadow-black/40">
+                <div>
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div class="min-w-0">
+                            <h2 class="text-lg sm:text-xl font-bold text-zinc-100 leading-snug" title="Synthetic海岸">Synthetic海岸</h2>
+                            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5" title="CHO CO PA CO CHO CO QUIN QUIN">CHO CO PA CO CHO CO QUIN QUIN</p>
+                        </div>
+                        <a href="https://open.spotify.com/intl-ja/album/1korXzyIsbsutjtb1k7xeF?si=kHGU1YiUQdGA-aQH-LnCAA" target="_blank" rel="noopener noreferrer" aria-label="Spotifyで開く: CHO CO PA CO CHO CO QUIN QUIN / Synthetic海岸" class="shrink-0 p-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors" title="Spotifyで開く">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H8M17 7V16"/></svg>
+                        </a>
+                    </div>
+                    <div class="embed-wrapper" style="background-color: #002f6a;">
+                        <iframe src="https://open.spotify.com/embed/album/1korXzyIsbsutjtb1k7xeF?utm_source=generator" width="100%" height="392" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+                    </div>
+                </div>
+                <p class="mt-4 pt-3.5 border-t border-white/10 text-sm sm:text-base text-zinc-300 leading-relaxed">
+                    Little Feat の Last Record Album の変旅感に似てる
+                </p>
+            </article>
+
+        </main>
+    </div>
+
+    <!-- Bottom Floating Dock -->
+    <nav id="bottom-dock" aria-label="アルバムナビゲーション" class="fixed bottom-3 sm:bottom-4 inset-x-3 sm:inset-x-6 z-50 pointer-events-none">
+        <div class="max-w-5xl mx-auto pointer-events-auto rounded-2xl bg-zinc-950/80 backdrop-blur-xl border border-white/15 shadow-2xl shadow-black/80 px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-4">
+            <h1 id="dock-title" class="text-sm sm:text-base font-bold tracking-tight bg-gradient-to-r from-rose-200 via-amber-100 to-sky-200 bg-clip-text text-transparent shrink-0 cursor-pointer select-none" title="トップへ戻る">
+                2026年のよかったやつ
+            </h1>
+            <div class="grid grid-cols-6 sm:grid-cols-12 gap-1.5 sm:gap-2 w-full sm:w-auto" role="list">
+                <button type="button" data-index="0" style="background-color: #9f0005;" title="Katherine Priddy / These Frightening Machines" aria-label="Katherine Priddy / These Frightening Machines へ移動" class="swatch-btn h-6 sm:w-7 sm:h-7 rounded-md cursor-pointer ring-1 ring-inset ring-white/25 hover:scale-110 hover:ring-white/70 focus:outline-none"></button>
+                <button type="button" data-index="1" style="background-color: #9b1a13;" title="paranoid void / Action" aria-label="paranoid void / Action へ移動" class="swatch-btn h-6 sm:w-7 sm:h-7 rounded-md cursor-pointer ring-1 ring-inset ring-white/25 hover:scale-110 hover:ring-white/70 focus:outline-none"></button>
+                <button type="button" data-index="2" style="background-color: #7d4142;" title="Jeff Parker ETA IVtet / Happy Today" aria-label="Jeff Parker ETA IVtet / Happy Today へ移動" class="swatch-btn h-6 sm:w-7 sm:h-7 rounded-md cursor-pointer ring-1 ring-inset ring-white/25 hover:scale-110 hover:ring-white/70 focus:outline-none"></button>
+                <button type="button" data-index="3" style="background-color: #932d00;" title="Akusumi / Terra Incognita" aria-label="Akusumi / Terra Incognita へ移動" class="swatch-btn h-6 sm:w-7 sm:h-7 rounded-md cursor-pointer ring-1 ring-inset ring-white/25 hover:scale-110 hover:ring-white/70 focus:outline-none"></button>
+                <button type="button" data-index="4" style="background-color: #824000;" title="Bonner Kramer・Thurston Moore / They Came Like Swallows" aria-label="Bonner Kramer・Thurston Moore / They Came Like Swallows へ移動" class="swatch-btn h-6 sm:w-7 sm:h-7 rounded-md cursor-pointer ring-1 ring-inset ring-white/25 hover:scale-110 hover:ring-white/70 focus:outline-none"></button>
+                <button type="button" data-index="5" style="background-color: #665018;" title="Jeremiah Chiu / Edge Conditions" aria-label="Jeremiah Chiu / Edge Conditions へ移動" class="swatch-btn h-6 sm:w-7 sm:h-7 rounded-md cursor-pointer ring-1 ring-inset ring-white/25 hover:scale-110 hover:ring-white/70 focus:outline-none"></button>
+                <button type="button" data-index="6" style="background-color: #5b533b;" title="Geir Sundstol・Knut Reiersrud / Purcell, sannhet, løgnog dårlig hukommelse" aria-label="Geir Sundstol・Knut Reiersrud / Purcell, sannhet, løgnog dårlig hukommelse へ移動" class="swatch-btn h-6 sm:w-7 sm:h-7 rounded-md cursor-pointer ring-1 ring-inset ring-white/25 hover:scale-110 hover:ring-white/70 focus:outline-none"></button>
+                <button type="button" data-index="7" style="background-color: #54544d;" title="Wendy Eisenberg / Wweennddyy Eeiisseennbbeerrgg" aria-label="Wendy Eisenberg / Wweennddyy Eeiisseennbbeerrgg へ移動" class="swatch-btn h-6 sm:w-7 sm:h-7 rounded-md cursor-pointer ring-1 ring-inset ring-white/25 hover:scale-110 hover:ring-white/70 focus:outline-none"></button>
+                <button type="button" data-index="8" style="background-color: #535353;" title="D.A.N. / (SILHOUETTE)" aria-label="D.A.N. / (SILHOUETTE) へ移動" class="swatch-btn h-6 sm:w-7 sm:h-7 rounded-md cursor-pointer ring-1 ring-inset ring-white/25 hover:scale-110 hover:ring-white/70 focus:outline-none"></button>
+                <button type="button" data-index="9" style="background-color: #00587a;" title="H.Takahashi / Sea Meditation" aria-label="H.Takahashi / Sea Meditation へ移動" class="swatch-btn h-6 sm:w-7 sm:h-7 rounded-md cursor-pointer ring-1 ring-inset ring-white/25 hover:scale-110 hover:ring-white/70 focus:outline-none"></button>
+                <button type="button" data-index="10" style="background-color: #00558a;" title="Okonski / Entrance Music" aria-label="Okonski / Entrance Music へ移動" class="swatch-btn h-6 sm:w-7 sm:h-7 rounded-md cursor-pointer ring-1 ring-inset ring-white/25 hover:scale-110 hover:ring-white/70 focus:outline-none"></button>
+                <button type="button" data-index="11" style="background-color: #235291;" title="CHO CO PA CO CHO CO QUIN QUIN / Synthetic海岸" aria-label="CHO CO PA CO CHO CO QUIN QUIN / Synthetic海岸 へ移動" class="swatch-btn h-6 sm:w-7 sm:h-7 rounded-md cursor-pointer ring-1 ring-inset ring-white/25 hover:scale-110 hover:ring-white/70 focus:outline-none"></button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Scroll Reveal & Bottom Dock Navigation Script -->
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const cards = Array.from(document.querySelectorAll(".album-card"));
+            const swatches = Array.from(document.querySelectorAll(".swatch-btn"));
+            const dock = document.getElementById("bottom-dock");
+            const dockTitle = document.getElementById("dock-title");
+
+            // Reveal cards on scroll
+            if (!("IntersectionObserver" in window)) {
+                cards.forEach((card) => card.classList.add("is-visible"));
+            } else {
+                const observer = new IntersectionObserver(
+                    (entries, obs) => {
+                        entries.forEach((entry) => {
+                            if (entry.isIntersecting) {
+                                entry.target.classList.add("is-visible");
+                                obs.unobserve(entry.target);
+                            }
+                        });
+                    },
+                    { root: null, rootMargin: "40px", threshold: 0.05 }
+                );
+
+                cards.forEach((card) => {
+                    observer.observe(card);
+                });
+            }
+
+            // Highlight active color swatch
+            let activeIndex = -1;
+            function setActiveSwatch(index) {
+                if (index === activeIndex) return;
+                activeIndex = index;
+                swatches.forEach((btn, i) => {
+                    btn.classList.toggle("is-active", i === index);
+                    btn.setAttribute("aria-current", i === index ? "true" : "false");
+                });
+            }
+
+            function updateActiveFromScroll() {
+                const dockHeight = dock ? dock.offsetHeight + 16 : 80;
+                const viewportCenter = (window.innerHeight - dockHeight) / 2;
+                let closestIndex = 0;
+                let minDist = Infinity;
+
+                cards.forEach((card, i) => {
+                    const rect = card.getBoundingClientRect();
+                    const cardCenter = rect.top + rect.height / 2;
+                    const dist = Math.abs(cardCenter - viewportCenter);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        closestIndex = i;
+                    }
+                });
+
+                setActiveSwatch(closestIndex);
+            }
+
+            // Custom EaseInOutSine smooth scroll
+            let scrollRafId = null;
+
+            function easeInOutSine(t) {
+                return -(Math.cos(Math.PI * t) - 1) / 2;
+            }
+
+            function cancelSmoothScroll() {
+                if (scrollRafId !== null) {
+                    cancelAnimationFrame(scrollRafId);
+                    scrollRafId = null;
+                }
+            }
+
+            function smoothScrollTo(targetY) {
+                cancelSmoothScroll();
+                const startY = window.scrollY;
+                const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                const destY = Math.min(maxY, Math.max(0, targetY));
+                const diff = destY - startY;
+                if (Math.abs(diff) < 1) return;
+
+                const duration = Math.min(900, Math.max(420, Math.abs(diff) * 0.28));
+                const startTime = performance.now();
+
+                function step(now) {
+                    const elapsed = now - startTime;
+                    const progress = Math.min(1, elapsed / duration);
+                    const eased = easeInOutSine(progress);
+                    window.scrollTo(0, startY + diff * eased);
+
+                    if (progress < 1) {
+                        scrollRafId = requestAnimationFrame(step);
+                    } else {
+                        scrollRafId = null;
+                    }
+                }
+
+                scrollRafId = requestAnimationFrame(step);
+            }
+
+            // Cancel programmatic scroll if user manually scrolls
+            window.addEventListener("wheel", cancelSmoothScroll, { passive: true });
+            window.addEventListener("touchstart", cancelSmoothScroll, { passive: true });
+
+            // Smooth scroll to exact album position when swatch clicked
+            swatches.forEach((btn) => {
+                btn.addEventListener("click", function () {
+                    const index = Number(btn.dataset.index);
+                    const target = cards[index];
+                    if (!target) return;
+
+                    // Ensure target is visible immediately (do not pre-highlight swatch)
+                    target.classList.add("is-visible");
+
+                    const dockHeight = dock ? dock.offsetHeight + 20 : 84;
+                    const availableHeight = window.innerHeight - dockHeight;
+                    const rect = target.getBoundingClientRect();
+                    const targetTop = window.scrollY + rect.top;
+                    const offset = rect.height < availableHeight
+                        ? (availableHeight - rect.height) / 2
+                        : 16;
+
+                    smoothScrollTo(targetTop - offset);
+                });
+            });
+
+            // Click title to scroll back to top
+            if (dockTitle) {
+                dockTitle.addEventListener("click", function () {
+                    smoothScrollTo(0);
+                });
+            }
+
+            let ticking = false;
+            window.addEventListener("scroll", function () {
+                if (!ticking) {
+                    window.requestAnimationFrame(function () {
+                        updateActiveFromScroll();
+                        ticking = false;
+                    });
+                    ticking = true;
+                }
+            }, { passive: true });
+
+            updateActiveFromScroll();
+        });
+    </script>
+</body>
+</html>
