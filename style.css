@@ -1,8 +1,13 @@
+html {
+  background-color: #dc9c9c;
+}
 body {
   color: #100000;
-  background-color: #f0c0c0;
+  background-color: #dc9c9c;
   font-size: 14px;
   font-family: Verdana, Arial, Helvetica, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 a 			{ color: #201010; text-decoration: none; }
 a:link		{ color: white; text-decoration: none; }
@@ -11,8 +16,8 @@ a:active	{ color: #80f0f0; background-color: #ffe0e0; text-decoration: none; tex
 a:hover		{ color: #902020; background-color: #ffe0e0; text-decoration: underline; text-shadow: 2px 2px 4px rgba(192,64,64,0.9);}
 .thumb a:link img { border: 1px solid #181010; }
 .thumb a:visited img { border: 1px solid #181010; }
-.thumb a:active img { border: 1px solid #f0c0c0;  }
-.thumb a:hover img { border: 1px solid #f0c0c0;  }
+.thumb a:active img { border: 1px solid #dc9c9c;  }
+.thumb a:hover img { border: 1px solid #dc9c9c;  }
 .thumb td {
   margin: 0px;
   padding: 0px;
@@ -67,7 +72,7 @@ img {
 }
 .body {
     font-family: monospace;
-    background: #f0c0c0;
+    background: #dc9c9c;
     color: white;
     margin: 0;
     padding: 0px;
@@ -82,6 +87,7 @@ img {
     top: 0;
     left: 0;
     z-index: 1;
+    pointer-events: none;
 }
 .overlay {
   position: absolute;
@@ -102,5 +108,34 @@ img {
     letter-spacing: .1em;
     font-size: 20px;
     font-weight: bold;
-    text-shadow: 3px 3px 4px rgba(80,80,80.9);
+    text-shadow: 3px 3px 4px rgba(48,48,48,0.9);
+}
+
+@media screen and (max-width: 640px) {
+    .container {
+        width: 100%;
+    }
+    .overlay {
+        top: 32px;
+        left: 20px;
+    }
+    h1.overlay {
+        font-size: 46px;
+    }
+    .menu {
+        top: 82px;
+        left: 28px;
+        right: 12px;
+        bottom: auto;
+        width: auto;
+        padding-bottom: 32px;
+        font-size: 19px;
+        line-height: 1.4;
+        letter-spacing: .05em;
+        overflow-wrap: break-word;
+    }
+    .menu img {
+        max-width: 100%;
+        height: auto;
+    }
 }

@@ -3,6 +3,7 @@
 <head>
 <meta http-equiv="content-language" content="ja">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SNACKS</title>
 <link rel="stylesheet" href="style.css" type="text/css">
 <script type="text/javascript" src="./js/processing.js"></script>
@@ -28,8 +29,8 @@ int circle_x_range = 64;
 int circle_y_range = 64;
 int circle_vx_range = 64;
 int circle_vy_range = 64;
-int circle_appear_center_x = 108;
-int circle_appear_center_y = 88;
+int circle_appear_center_x = size_x <= 640 ? 84 : 108;
+int circle_appear_center_y = size_x <= 640 ? 76 : 88;
 
 // setup
 void setup()
@@ -37,7 +38,7 @@ void setup()
 	size(size_x, size_y);
 
 	//frameRate(60);
-	background(0);
+	background(0, 0);
 	smooth();
 	obj = new CCircleObj[num_obj];
 	drawIndices = new int[num_obj];
@@ -107,7 +108,7 @@ class CCircleObj {
 			a = 255;
 		}
 		stroke(48, 24, 24, a);
-		fill(255, 192, 192, a);
+		fill(255, 180, 180, a);
 		ellipse(m_x, m_y, m_r_cur, m_r_cur);
 	}
 }
@@ -120,26 +121,25 @@ class CCircleObj {
 		<h1 class="overlay">SNACKS</h1>
 		<div class="menu">
 		<h2>IMAGES</h2>
-		&nbsp;&nbsp;┗<a href="http://okhotsk.tumblr.com/" title="okhotsk(slowly but constantly)">okhotsk</a>(photo)<br>
-		&nbsp;&nbsp;┗<a href="http://babagiant.tumblr.com/" title="babagiant the kuso dekai(what I chose)">babagiant the kuso dekai</a>(tumblelog)<br>
-		&nbsp;&nbsp;┗<a href="http://justprice.tumblr.com/" title="Just Price(let's reduce food waste)">Just Price</a>(photo)<br>
-		&nbsp;&nbsp;┗<a href="http://differencequotient.tumblr.com/" title="dq(images from Nintendo DSi)">dq</a>(gif)<br>
-		&nbsp;&nbsp;┗<a href="thumb/thumb.html" title="thumb(images from G6 Thumb Camera)">thumb</a>(image)<br>
-		&nbsp;&nbsp;┗<a href="http://tenioha.tumblr.com/" title="tenioha(from Handy Scan KS-H mini)">tenioha</a>(scan)<br>
-		&nbsp;&nbsp;┗<a href="videos/test.html" title="peace of mind seen through a telephoto lens">videos/test</a>(mp4)<br>
-		&nbsp;&nbsp;┗<a href="videos/5s.html" title="a moment captured with Creative Vado Camera">videos/5s</a>(mp4)<br>
+		&nbsp;&nbsp;┗<a href="http://okhotsk.tumblr.com/" title="okhotsk(slowly but constantly)">okhotsk(photo)</a><br>
+		&nbsp;&nbsp;┗<a href="http://babagiant.tumblr.com/" title="babagiant the kuso dekai(what I chose)">babagiant the kuso dekai(tumblelog)</a><br>
+		&nbsp;&nbsp;┗<a href="http://justprice.tumblr.com/" title="Just Price(let's reduce food waste)">Just Price(photo)</a><br>
+		&nbsp;&nbsp;┗<a href="http://differencequotient.tumblr.com/" title="dq(images from Nintendo DSi)">dq(gif)</a><br>
+		&nbsp;&nbsp;┗<a href="thumb/thumb.html" title="thumb(images from G6 Thumb Camera)">thumb(image)</a><br>
+		&nbsp;&nbsp;┗<a href="http://tenioha.tumblr.com/" title="tenioha(from Handy Scan KS-H mini)">tenioha(scan)</a><br>
+		&nbsp;&nbsp;┗<a href="videos/test.html" title="peace of mind seen through a telephoto lens">videos/test(mp4)</a><br>
+		&nbsp;&nbsp;┗<a href="videos/5s.html" title="a moment captured with Creative Vado Camera">videos/5s(mp4)</a><br>
 		<h2>TEXTS</h2>
-		&nbsp;&nbsp;┗<a href="http://tentama.tumblr.com/" title="anyday">anyday</a>(diary)<br>
-		&nbsp;&nbsp;┗<a href="http://x.com/babagiant" title="x.com">@babagiant</a>(x.com)<br>
+		&nbsp;&nbsp;┗<a href="http://tentama.tumblr.com/" title="anyday">anyday(diary)</a><br>
+		&nbsp;&nbsp;┗<a href="http://x.com/babagiant" title="x.com">@babagiant(x.com)</a><br>
 		<h2>OTHERS</h2>
-		&nbsp;&nbsp;┗<a href="./snowxsnow_large.html" title="snowxsnow_20251201">snowxsnow</a>(processing.js)<br>
-		&nbsp;&nbsp;&nbsp;&nbsp;┗<a href="./snowxsnow.html" title="snowxsnow_tiny_20120123">snowxsnow_tiny</a>(processing.js)<br>
-		&nbsp;&nbsp;┗<a href="./laval.html" title="laval_20201109">laval</a>(processing.js)<br>
-		&nbsp;&nbsp;┗<a href="./pets.html" title="pets_20251203">pets</a>(processing.js)<br>
-		&nbsp;&nbsp;┗<a href="./mariop.html" title="mariop_20251203">mariop</a>(processing.js)<br>
-		&nbsp;&nbsp;┗<a href="./koma/index.html" title="koma">koma</a>(processing.js)<br>
-		&nbsp;&nbsp;┗<a href="https://t.co/plXPglZbnS" title="sushi.apk">sushi wo nigitte 
-	arukitai</a>(processing for android)<br>
+		&nbsp;&nbsp;┗<a href="./snowxsnow_large.html" title="snowxsnow_20251201">snowxsnow(processing.js)</a><br>
+		&nbsp;&nbsp;&nbsp;&nbsp;┗<a href="./snowxsnow.html" title="snowxsnow_tiny_20120123">snowxsnow_tiny(processing.js)</a><br>
+		&nbsp;&nbsp;┗<a href="./laval.html" title="laval_20201109">laval(processing.js)</a><br>
+		&nbsp;&nbsp;┗<a href="./pets.html" title="pets_20251203">pets(processing.js)</a><br>
+		&nbsp;&nbsp;┗<a href="./mariop.html" title="mariop_20251203">mariop(processing.js)</a><br>
+		&nbsp;&nbsp;┗<a href="./koma/index.html" title="koma">koma(processing.js)</a><br>
+		&nbsp;&nbsp;┗<a href="https://t.co/plXPglZbnS" title="sushi.apk">sushi wo nigitte arukitai(processing for android)</a><br>
 		<br>
 		&nbsp;&nbsp;<a href="./info.html" title="info">info</a><br>
 		</div>
