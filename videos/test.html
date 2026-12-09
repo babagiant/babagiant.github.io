@@ -2,6 +2,7 @@
 <html>
 <head lang="jp">
 	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>videos</title>
 	<style>
 		html, body {
@@ -9,6 +10,22 @@
 			width: 100%;
 			height: 100%;
 			background-color: #000;
+		}
+		html.mobile-mode,
+		body.mobile-mode {
+			overflow: hidden;
+		}
+		#stage {
+			position: relative;
+			width: 100%;
+			height: 100%;
+		}
+		body.mobile-mode #stage {
+			position: fixed;
+			top: 0;
+			left: 0;
+			transform-origin: 0 0;
+			overflow: hidden;
 		}
 		#videobcg {
 			position: absolute;
@@ -38,13 +55,53 @@
 </head>
 <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
 <body>
-<video id="videobcg" autoplay muted>
+<main id="stage">
+<video id="videobcg" autoplay muted playsinline webkit-playsinline>
 	<source src="video/xxx.mp4" type="video/mp4">
 		Sorry, your browser does not support HTML5 video.
 </video>
 <div id="mask">
 </div>
+</main>
 <script type="text/javascript">
+var stage = document.getElementById("stage");
+var isMobileDevice = (function() {
+	var shortSide = Math.min(window.innerWidth, window.innerHeight);
+	var hasCoarse = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
+	return hasCoarse && shortSide <= 600;
+})();
+
+function applyMobileStageLayout() {
+	if (!isMobileDevice) return;
+	document.documentElement.classList.add('mobile-mode');
+	document.body.classList.add('mobile-mode');
+	var vw = window.innerWidth;
+	var vh = window.innerHeight;
+	if (vh > vw) {
+		stage.style.width = vh + 'px';
+		stage.style.height = vw + 'px';
+		stage.style.left = vw + 'px';
+		stage.style.top = '0px';
+		stage.style.transform = 'rotate(90deg)';
+	} else {
+		stage.style.width = vw + 'px';
+		stage.style.height = vh + 'px';
+		stage.style.left = '0px';
+		stage.style.top = '0px';
+		stage.style.transform = 'none';
+	}
+}
+
+if (isMobileDevice) {
+	applyMobileStageLayout();
+	var resizeTimer = null;
+	window.addEventListener('resize', applyMobileStageLayout);
+	window.addEventListener('orientationchange', function() {
+		clearTimeout(resizeTimer);
+		resizeTimer = setTimeout(applyMobileStageLayout, 120);
+	});
+}
+
 var v = document.getElementById("videobcg");
 v.onloadeddata = function() {
 	$('div').fadeOut(60, function() {
@@ -106,12 +163,16 @@ var lst = new Array(
 lst.sort(function() {
 	return Math.random() - .5;
 });
+function safePlay() {
+	var p = v.play();
+	if (p && p.catch) {
+		p.catch(function() {});
+	}
+}
 function playV() {
-	v.play();
+	safePlay();
 	v.addEventListener("ended", function(){
 		setV();
-		v.play();
-		//playV();
 	}, false);
 	v.addEventListener("click", resetV);
 }
@@ -120,12 +181,12 @@ function setV() {
 		$('div').fadeIn(300, function() {
 			v.src = prefix + lst[idx];
 			v.load();
+			safePlay();
 		});
 	});
 }
 function resetV() {
 	setV();
-	v.play();
 }
 v.src = lst[idx];
 v.volume = 0.025;
