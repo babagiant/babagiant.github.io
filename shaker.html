@@ -222,6 +222,7 @@
       <button id="btn-metaball" type="button" class="btn active">メタボール: ON</button>
       <button id="btn-blur" type="button" class="btn">ブラー: OFF</button>
       <button id="btn-alpha" type="button" class="btn">透過: OFF</button>
+      <button id="btn-fast" type="button" class="btn">FAST: OFF</button>
       <button id="btn-theme" type="button" class="btn">色を変更</button>
     </div>
 
@@ -253,11 +254,18 @@
       const oilCanvas = document.createElement('canvas');
       const oilCtx = oilCanvas.getContext('2d');
 
-      // デバッグUIの有効/無効フラグ（開発時は true に変更するか URL に ?debug=1 を付与）
-      const DEBUG_MODE = false || (() => {
+      // デバッグUIの有効/無効フラグ（?debug / ?debug=1 / ?debug=true / #debug で有効化）
+      const DEBUG_MODE = (() => {
         try {
-          const q = new URLSearchParams(window.location.search).get('debug');
-          return q === '1' || q === 'true';
+          const params = new URLSearchParams(window.location.search);
+          if (params.has('debug')) {
+            const v = (params.get('debug') || '').toLowerCase();
+            return v !== '0' && v !== 'false' && v !== 'off';
+          }
+          if (window.location.hash && window.location.hash.toLowerCase().includes('debug')) {
+            return true;
+          }
+          return false;
         } catch (_) {
           return false;
         }
@@ -275,6 +283,7 @@
       const btnMetaball = document.getElementById('btn-metaball');
       const btnBlur = document.getElementById('btn-blur');
       const btnAlpha = document.getElementById('btn-alpha');
+      const btnFast = document.getElementById('btn-fast');
       const btnTheme = document.getElementById('btn-theme');
 
       const hudProd = document.getElementById('hud-prod');
@@ -314,9 +323,9 @@
       ];
       let themeIdx = 0;
 
-      // 油粒子プール: ベース200個 × 最大4分割 = 1000
+      // 油粒子プール: ベース200個 × 最大4分割 = 800
       const BASE_OIL = 200;
-      const OIL_RATIO = 0.52;
+      const OIL_RATIO = 0.56;
       const SUBS_PER_BASE = 3; // 乳化時は1粒子あたり最大4分割（半径は1/2まで細粒化）
       const TOTAL_POOL = BASE_OIL * (1 + SUBS_PER_BASE); // 800
       const SPLIT_ON = [0.30, 0.58, 0.80];
@@ -447,7 +456,7 @@
       let metaballEnabled = true;  // 初期値 ON（OFFで粒子円表示）
       let blurEnabled = false;     // 初期値 OFF
       let transparentOil = false;  // 初期値 OFF
-      let fastBuoyancy = false;    // FASTボタン（ONで油の浮力にバイアスをかける）
+      let fastBuoyancy = false;    // FASTボタン（ONで浮力・移動速度をさらに高速化）
       let uiVisible = true;        // デバッグHUD内の表示切替
       let wavePhase = 0.7;         // 個別揺らぎ・シェイク用位相
       let plumePhase = 1.6;        // 反転プルーム用位相（反転中はほぼ固定して山と谷を維持）
@@ -936,13 +945,21 @@
       // Android等（許可ダイアログ不要端末）は起動時に裏でセンサー待受を開始し、実データが届けば自動でON点灯
       enableSensors(false, true);
 
+      function toggleFastBuoyancy() {
+        fastBuoyancy = !fastBuoyancy;
+        btnProdFast.classList.toggle('on', fastBuoyancy);
+        btnProdFast.setAttribute('aria-pressed', fastBuoyancy ? 'true' : 'false');
+        if (btnFast) {
+          btnFast.textContent = fastBuoyancy ? 'FAST: ON' : 'FAST: OFF';
+          btnFast.classList.toggle('active', fastBuoyancy);
+        }
+      }
+
       // 製品用HUDボタン操作
       btnProdFast.addEventListener('click', (e) => {
         e.stopPropagation();
         showProdHud();
-        fastBuoyancy = !fastBuoyancy;
-        btnProdFast.classList.toggle('on', fastBuoyancy);
-        btnProdFast.setAttribute('aria-pressed', fastBuoyancy ? 'true' : 'false');
+        toggleFastBuoyancy();
       });
 
       btnProdSensor.addEventListener('click', (e) => {
@@ -1031,6 +1048,11 @@
         btnAlpha.classList.toggle('active', transparentOil);
       });
 
+      btnFast.addEventListener('click', () => {
+        onUserGesture();
+        toggleFastBuoyancy();
+      });
+
       btnTheme.addEventListener('click', () => {
         onUserGesture();
         cycleTheme();
@@ -1117,7 +1139,7 @@
           const wB = invMb / invSum;
 
           const overlap = minDist - dist;
-          const totalCorr = Math.min(overlap * 0.68, Math.min(ra, rb) * 0.85);
+          const totalCorr = Math.min(overlap * 0.90, Math.min(ra, rb) * 0.92);
           pX[a] -= nx * totalCorr * wA;
           pY[a] -= ny * totalCorr * wA;
           pX[b] += nx * totalCorr * wB;
@@ -1183,9 +1205,9 @@
           }
         }
 
-        // 近距離での穏やかな背景圧（乳化中は微分散を助け、静置時は上層を平らに広げる）
-        if (firstIter && dist < sumR * 1.05) {
-          const press = (24 + avgHeat * 34) * (1 - dist / (sumR * 1.05)) * subDt;
+        // 近距離での穏やかな背景圧（通常・FAST共通で高浮力時の潰れを抑え、乳化中は微分散を助ける）
+        if (firstIter && dist < sumR * 1.08) {
+          const press = (48 + avgHeat * 34) * (1 - dist / (sumR * 1.08)) * subDt;
           pVx[a] -= nx * press;
           pVy[a] -= ny * press;
           pVx[b] += nx * press;
@@ -1309,15 +1331,15 @@
         prevInvertDepth = invertDepth;
 
         const SUBSTEPS = 2;
-        const PBD_ITERS = 3;
+        const PBD_ITERS = 5;
         const subDt = dt / SUBSTEPS;
         const invCell = 1 / cellSize;
-        const maxV = 880;
+        const maxV = fastBuoyancy ? 1400 : 1050;
         const maxV2 = maxV * maxV;
 
         const tearEase = 1.0 - invertDepth * 0.70;
         const xsph = 0.042 - invertDepth * 0.032;
-        const minDistMult = 0.94 - invertDepth * 0.18;
+        const minDistMult = 1.00 - invertDepth * 0.14;
 
         for (let step = 0; step < SUBSTEPS; step++) {
           cellCounts.fill(0);
@@ -1388,10 +1410,12 @@
               lateralFlow = (gatherU * 155 + wander * 92) * invertDepth * riseZone * emulDamp;
             }
 
-            const fastBuoyBias = fastBuoyancy ? 2.4 : 1.0;
-            const buoyAcc = 335 * fastBuoyBias * gMag * sizeBuoy * clusterMod * indRand * plumeMod * emulDamp;
-            pVx[i] += (-gDirX * buoyAcc + perpX * lateralFlow) * subDt;
-            pVy[i] += (-gDirY * buoyAcc + perpY * lateralFlow) * subDt;
+            const baseBuoy = 804; // 以前のFAST設定値（335 * 2.4）を新デフォルトに
+            const fastBuoyBias = fastBuoyancy ? 1.9 : 1.0;
+            const buoyAcc = baseBuoy * fastBuoyBias * gMag * sizeBuoy * clusterMod * indRand * plumeMod * emulDamp;
+            const fastLatBias = fastBuoyancy ? 1.35 : 1.0;
+            pVx[i] += (-gDirX * buoyAcc + perpX * lateralFlow * fastLatBias) * subDt;
+            pVy[i] += (-gDirY * buoyAcc + perpY * lateralFlow * fastLatBias) * subDt;
 
             // 乳化で漂っている間の穏やかな微乱流（水中に懸濁している感じを出す）
             if (heat > 0.15) {
