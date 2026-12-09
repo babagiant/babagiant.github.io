@@ -12,16 +12,32 @@ window.onload = function() {
 	var canvas = document.getElementsByTagName('canvas')[0];
 	var codeElm = document.getElementById('p55code');
 	var code = codeElm.textContent || codeElm.innerText;
-	new Processing(canvas, code);
+	var pjs = new Processing(canvas, code);
+
+	var lastWidth = document.documentElement.clientWidth;
+	var resizeTimer = null;
+
+	window.addEventListener('resize', function() {
+		clearTimeout(resizeTimer);
+		resizeTimer = setTimeout(function() {
+			var w = document.documentElement.clientWidth;
+			var isMobile = w <= 640;
+			var h = isMobile ? window.innerHeight + 120 : window.innerHeight;
+			if (w !== lastWidth || (!isMobile && h !== pjs.height) || (isMobile && window.innerHeight > pjs.height)) {
+				lastWidth = w;
+				pjs.size(w, h);
+			}
+		}, 150);
+	});
 };
 </script>
 <script id="p55code" type="application/processing">
 CCircleObj[] obj;
 int[] drawIndices;
 int num_obj = 512;
-boolean is_mobile = window.innerWidth <= 640;
-int size_x = is_mobile ? window.innerWidth + 240 : document.documentElement.clientWidth;
-int size_y = window.innerHeight;
+boolean is_mobile = document.documentElement.clientWidth <= 640;
+int size_x = document.documentElement.clientWidth;
+int size_y = is_mobile ? window.innerHeight + 120 : window.innerHeight;
 int size_x_half = size_x / 2;
 int size_y_half = size_y / 2;
 int circle_r_min = 12;
