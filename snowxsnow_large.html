@@ -58,9 +58,17 @@ var isPortraitRotated = false;
 var pInstance = null;
 
 function detectMobile() {
-	var shortSide = Math.min(window.innerWidth, window.innerHeight);
+	var winShort = Math.min(window.innerWidth, window.innerHeight);
+	var scrShort = (window.screen && window.screen.width && window.screen.height)
+		? Math.min(window.screen.width, window.screen.height)
+		: winShort;
+	var shortSide = Math.min(winShort, scrShort);
 	var hasCoarse = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
 	return hasCoarse && shortSide <= 600;
+}
+
+if (detectMobile()) {
+	document.documentElement.classList.add('mobile-mode');
 }
 
 function computeAndApplyLayout() {
@@ -681,7 +689,7 @@ class CMoveObj {
 <body leftmargin="0" marginwidth="0" topmargin="0" marginheight="0">
 
 <div class="body">
-<canvas width="1320" height="96" id="canvas"></canvas>
+<canvas width="64" height="64" id="canvas"></canvas>
 <h2>20251201</h2>
 <a href="./index.html" title="return">return</a><br>
 </div>
