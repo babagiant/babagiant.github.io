@@ -302,8 +302,9 @@
       ];
       let themeIdx = 0;
 
-      // 油粒子プール: ベース250個 × 最大4分割 = 1000
-      const BASE_OIL = 250;
+      // 油粒子プール: ベース200個 × 最大4分割 = 1000
+      const BASE_OIL = 200;
+      const OIL_RATIO = 0.52;
       const SUBS_PER_BASE = 3; // 乳化時は1粒子あたり最大4分割（半径は1/2まで細粒化）
       const TOTAL_POOL = BASE_OIL * (1 + SUBS_PER_BASE); // 800
       const SPLIT_ON = [0.30, 0.58, 0.80];
@@ -462,7 +463,7 @@
         let r = baseOrig;
         for (let k = 0; k < 5; k++) {
           const p = r * 1.05;
-          const areaNeeded = (w + 2 * p) * (h * 0.50 + p);
+          const areaNeeded = (w + 2 * p) * (h * OIL_RATIO + p);
           r = baseOrig * Math.sqrt(areaNeeded / origOilArea);
         }
         basePhysR = clamp(r, 5.5, Math.max(w, h) * 0.095);
@@ -595,7 +596,7 @@
         const xMin = simMinX + wallPad;
         const xMax = simMaxX - wallPad;
         const yMin = simMinY + wallPad;
-        const yMax = H * 0.40 - basePhysR * 0.25;
+        const yMax = H * OIL_RATIO - basePhysR * 0.25;
         const oilW = Math.max(basePhysR * 2, xMax - xMin);
         const oilH = Math.max(basePhysR * 2, yMax - yMin);
 
@@ -1277,10 +1278,10 @@
           if (pHeat[i] > maxHeat) maxHeat = pHeat[i];
           activeCnt++;
         }
-        const avgOilV = activeCnt > 0 ? vSum / activeCnt : -0.6;
+        const avgOilV = activeCnt > 0 ? vSum / activeCnt : -0.5;
         frameMaxHeat = maxHeat;
 
-        const invertDepth = clamp((avgOilV + 0.38) / 0.92, 0, 1);
+        const invertDepth = clamp((avgOilV + 0.28) / 0.78, 0, 1);
         if (prevInvertDepth < 0.25 && invertDepth > 0.50) {
           refreshPlumePattern();
         }
