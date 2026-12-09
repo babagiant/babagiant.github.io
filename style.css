@@ -1,5 +1,6 @@
 html {
   background-color: #dc9c9c;
+  overflow-x: hidden;
 }
 body {
   color: #100000;
@@ -9,7 +10,7 @@ body {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   overflow-x: hidden;
-} 
+}
 a   			{ color: #201010; text-decoration: none; }
 a:link		{ color: white; text-decoration: none; }
 a:visited	{ color: white; text-decoration: none; }
@@ -113,7 +114,6 @@ img {
 }
 
 @media screen and (max-width: 640px) {
-    body { overflow-x: auto; }
     .container {
         width: 100%;
     }
@@ -126,16 +126,20 @@ img {
     }
     .menu {
         top: 82px;
-        left: 28px;
-        right: auto;
+        left: 0;
+        right: 0;
         bottom: auto;
         width: auto;
+        box-sizing: border-box;
+        padding-left: 28px;
         padding-right: 24px;
-        padding-bottom: 64px;
+        padding-bottom: 48px;
         font-size: 19px;
         line-height: 1.4;
         letter-spacing: .05em;
         white-space: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
     }
     .menu img {
         max-width: 100%;
