@@ -8,11 +8,44 @@ int state = 0;
 int gameover_wait = 60*3;
 boolean is_mouse_trg = false;
 boolean is_mouse_pressed_pre = false;
+boolean is_mobile_mode = false;
+boolean touch_holding = false;
+boolean touch_released = false;
+boolean touch_tapped = false;
+float touch_x = 240;
+float touch_y = 240;
 CKoma koma;
 int num_plate = 6;
 CPlate[] plate = new CPlate[num_plate];
 int score = 0;
 int best_score = 0;
+
+void setMobileMode(boolean m)
+{
+	is_mobile_mode = m;
+}
+
+void onTouchStart(float x, float y)
+{
+	touch_holding = true;
+	touch_x = x;
+	touch_y = y;
+}
+
+void onTouchMove(float x, float y)
+{
+	touch_x = x;
+	touch_y = y;
+}
+
+void onTouchEnd(boolean isQuickTap)
+{
+	touch_holding = false;
+	touch_released = true;
+	if(isQuickTap) {
+		touch_tapped = true;
+	}
+}
 
 // setup
 void setup()
@@ -48,38 +81,46 @@ void draw()
 	// koma action & change mode
 	switch(mode) {
 	case 0:		// start wait
-		if(state > 10 && is_mouse_trg) {
+		boolean start_trg = is_mobile_mode ? touch_released : is_mouse_trg;
+		if(state > 10 && start_trg) {
 			mode = 1;
 			state = 0;
-			javascript.sePlayStart();
-			javascript.bgmPlay();
+			if(javascript != null) {
+				javascript.sePlayStart();
+				javascript.bgmPlay();
+			}
 		}
 		else {
 			state++;
 		}
 		break;
 	case 1:		// playing
-		if(is_mouse_trg == true) {
+		boolean jump_trg = is_mobile_mode ? touch_tapped : is_mouse_trg;
+		if(jump_trg == true) {
 			koma.jump(10);
 		}
 
 		// koma moving
-		float diffx = mouseX  - koma.getx();
-		float diffy = mouseY  - koma.gety();
-		float diffmin = 16;
-		if(abs(diffx) > diffmin) {
-			float addvx = 0.08;
-			if(diffx < 0) {
-				addvx *= -1;
+		if(!is_mobile_mode || touch_holding) {
+			float target_x = is_mobile_mode ? touch_x : mouseX;
+			float target_y = is_mobile_mode ? touch_y : mouseY;
+			float diffx = target_x - koma.getx();
+			float diffy = target_y - koma.gety();
+			float diffmin = 16;
+			if(abs(diffx) > diffmin) {
+				float addvx = 0.08;
+				if(diffx < 0) {
+					addvx *= -1;
+				}
+				koma.addvx(addvx);
 			}
-			koma.addvx(addvx);
-		}
-		if(abs(diffy) > diffmin) {
-			float addvy = 0.08;
-			if(diffy < 0) {
-				addvy *= -1;
+			if(abs(diffy) > diffmin) {
+				float addvy = 0.08;
+				if(diffy < 0) {
+					addvy *= -1;
+				}
+				koma.addvy(addvy);
 			}
-			koma.addvy(addvy);
 		}
 		koma.advance();
 		break;
@@ -99,11 +140,15 @@ void draw()
 		}
 		else {
 			if(++state == 60) {
-				javascript.sePlayGameover();
+				if(javascript != null) {
+					javascript.sePlayGameover();
+				}
 			}
 		}
 		break;
 	}
+	touch_released = false;
+	touch_tapped = false;
 
 	// boards
 	switch(mode) {
@@ -124,7 +169,9 @@ void draw()
 			if(is_on_plate) {
 				score++;
 				if(koma.is_just_landing()) {
-					javascript.sePlayLanding();
+					if(javascript != null) {
+						javascript.sePlayLanding();
+					}
 				}
 			}
 			else {
@@ -169,7 +216,7 @@ void draw()
 	switch(mode) {
 	case 0:
 		if(boolean(state & 0x40)) {
-			print("Click to Start", 8, 16+48);
+			print(is_mobile_mode ? "Tap to Start" : "Click to Start", 8, 16+48);
 		}
 		print("best score", 8, 16+16);
 		print(str(best_score), 80, 16+16);
@@ -240,7 +287,9 @@ class CKoma {
 		if(m_jumpCnt < 3) {
 			m_vz = vz;
 			m_jumpCnt++;
-			javascript.sePlayJump();
+			if(javascript != null) {
+				javascript.sePlayJump();
+			}
 		}
 	}
 	boolean is_falled() { return m_is_falled; }
@@ -248,7 +297,9 @@ class CKoma {
 	void fall()
 	{
 		m_is_falled = true;
-		javascript.sePlayFalling();
+		if(javascript != null) {
+			javascript.sePlayFalling();
+		}
 	}
 
 	void advance()
