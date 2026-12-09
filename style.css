@@ -113,6 +113,7 @@ img {
 }
 
 @media screen and (max-width: 640px) {
+    body { overflow-x: auto; }
     .container {
         width: 100%;
     }
@@ -130,7 +131,7 @@ img {
         bottom: auto;
         width: auto;
         padding-right: 24px;
-        padding-bottom: 32px;
+        padding-bottom: 64px;
         font-size: 19px;
         line-height: 1.4;
         letter-spacing: .05em;
