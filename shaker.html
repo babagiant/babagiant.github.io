@@ -302,8 +302,8 @@
       ];
       let themeIdx = 0;
 
-      // 油粒子プール: ベース200個（最大粒子サイズを従来の約75%に細密化しつつ油層40%を維持）× 最大4分割 = 800
-      const BASE_OIL = 200;
+      // 油粒子プール: ベース250個 × 最大4分割 = 1000
+      const BASE_OIL = 250;
       const SUBS_PER_BASE = 3; // 乳化時は1粒子あたり最大4分割（半径は1/2まで細粒化）
       const TOTAL_POOL = BASE_OIL * (1 + SUBS_PER_BASE); // 800
       const SPLIT_ON = [0.30, 0.58, 0.80];
