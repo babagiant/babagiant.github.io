@@ -125,14 +125,15 @@ img {
     .menu {
         top: 82px;
         left: 28px;
-        right: 12px;
+        right: auto;
         bottom: auto;
         width: auto;
+        padding-right: 24px;
         padding-bottom: 32px;
         font-size: 19px;
         line-height: 1.4;
         letter-spacing: .05em;
-        overflow-wrap: break-word;
+        white-space: nowrap;
     }
     .menu img {
         max-width: 100%;
