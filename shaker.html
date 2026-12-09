@@ -1,0 +1,1993 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Shaker</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #2090f5;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", sans-serif;
+      color: #ffffff;
+      touch-action: none;
+    }
+
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .hud-top {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      left: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .hud-top.ui-hidden {
+      justify-content: flex-end;
+    }
+
+    .pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 12px;
+      border: none;
+      border-radius: 999px;
+      background: rgba(11, 15, 23, 0.28);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+    }
+
+    .pill:active {
+      background: #ffffff;
+      color: #0b0f17;
+    }
+
+    .pill.restore {
+      background: rgba(11, 15, 23, 0.28);
+      color: rgba(255, 255, 255, 0.94);
+      height: 30px;
+      padding: 0 12px;
+      font-size: 11px;
+    }
+
+    .g-arrow {
+      display: inline-block;
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    .hud-bottom {
+      position: fixed;
+      bottom: max(24px, calc(env(safe-area-inset-bottom) + 14px));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 20px;
+      background: rgba(11, 15, 23, 0.24);
+      max-width: calc(100vw - 16px);
+    }
+
+    .btn {
+      border: none;
+      border-radius: 999px;
+      padding: 9px 12px;
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .btn.active {
+      background: #ffffff;
+      color: #0b0f17;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* 製品用ミニマルHUD（デバッグ無効時に使用・完全フラットデザイン） */
+    .hud-prod {
+      position: fixed;
+      left: max(18px, env(safe-area-inset-left));
+      right: max(18px, env(safe-area-inset-right));
+      bottom: max(24px, calc(env(safe-area-inset-bottom) + 14px));
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    .prod-btn {
+      pointer-events: none;
+      cursor: pointer;
+    }
+
+    .hud-prod.interactive .prod-btn {
+      pointer-events: auto;
+    }
+
+    /* ON-AIR ランプ風 SENSOR ボタン（左下） */
+    .prod-sensor {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 38px;
+      padding: 0 15px;
+      border-radius: 8px;
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      background: #4b1418;
+      color: rgba(255, 214, 217, 0.56);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      line-height: 1;
+      text-transform: uppercase;
+    }
+
+    .prod-sensor.on {
+      background: #e5242a;
+      border-color: rgba(255, 255, 255, 0.92);
+      color: #ffffff;
+    }
+
+    /* 次の油・水カラーを左右半円で示すカラー切替ボタン（右下・文字なし） */
+    .prod-theme {
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.92);
+      background: transparent;
+      overflow: hidden;
+      display: flex;
+      flex-direction: row;
+    }
+
+    .theme-half {
+      display: block;
+      width: 50%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="sim"></canvas>
+
+    <!-- デバッグ用HUD（通常時は無効・DEBUG_MODE=true または ?debug=1 で有効化） -->
+    <div id="hud-top" class="hud-top hidden">
+      <button id="btn-sensor" type="button" class="pill">
+        <span id="g-arrow" class="g-arrow">↓</span>
+        <span id="sensor-text">センサー: 待機中</span>
+      </button>
+      <button id="btn-ui" type="button" class="pill">UI: ON</button>
+    </div>
+
+    <div id="hud-bottom" class="hud-bottom hidden">
+      <button id="btn-shake" type="button" class="btn">シェイク</button>
+      <button id="btn-invert" type="button" class="btn">重力反転</button>
+      <button id="btn-metaball" type="button" class="btn active">メタボール: ON</button>
+      <button id="btn-blur" type="button" class="btn">ブラー: OFF</button>
+      <button id="btn-alpha" type="button" class="btn">透過: OFF</button>
+      <button id="btn-theme" type="button" class="btn">色を変更</button>
+    </div>
+
+    <!-- 製品用HUD（タップでフェードイン・5秒無操作でフェードアウト） -->
+    <div id="hud-prod" class="hud-prod">
+      <button id="btn-prod-sensor" type="button" class="prod-btn prod-sensor" aria-pressed="false">SENSOR</button>
+      <button id="btn-prod-theme" type="button" class="prod-btn prod-theme" aria-label="Change color theme">
+        <span id="theme-half-oil" class="theme-half"></span>
+        <span id="theme-half-water" class="theme-half"></span>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // Canvas 2D（水ベース全面塗りつぶし + 油のみのメタボール描画 + 局所乳化レイヤー）
+      const canvas = document.getElementById('sim');
+      const ctx = canvas.getContext('2d');
+
+      const frameCanvas = document.createElement('canvas');
+      const frameCtx = frameCanvas.getContext('2d');
+
+      // 透過ON時に油＋局所乳化色をまとめて半透明合成する補助バッファ
+      const oilCanvas = document.createElement('canvas');
+      const oilCtx = oilCanvas.getContext('2d');
+
+      // デバッグUIの有効/無効フラグ（開発時は true に変更するか URL に ?debug=1 を付与）
+      const DEBUG_MODE = false || (() => {
+        try {
+          const q = new URLSearchParams(window.location.search).get('debug');
+          return q === '1' || q === 'true';
+        } catch (_) {
+          return false;
+        }
+      })();
+
+      // HUD要素参照（デバッグ用 / 製品用）
+      const hudTop = document.getElementById('hud-top');
+      const hudBottom = document.getElementById('hud-bottom');
+      const gArrowEl = document.getElementById('g-arrow');
+      const btnSensor = document.getElementById('btn-sensor');
+      const sensorTextEl = document.getElementById('sensor-text');
+      const btnUi = document.getElementById('btn-ui');
+      const btnShake = document.getElementById('btn-shake');
+      const btnInvert = document.getElementById('btn-invert');
+      const btnMetaball = document.getElementById('btn-metaball');
+      const btnBlur = document.getElementById('btn-blur');
+      const btnAlpha = document.getElementById('btn-alpha');
+      const btnTheme = document.getElementById('btn-theme');
+
+      const hudProd = document.getElementById('hud-prod');
+      const btnProdSensor = document.getElementById('btn-prod-sensor');
+      const btnProdTheme = document.getElementById('btn-prod-theme');
+      const themeHalfOil = document.getElementById('theme-half-oil');
+      const themeHalfWater = document.getElementById('theme-half-water');
+
+      if (DEBUG_MODE) {
+        hudTop.classList.remove('hidden');
+        hudBottom.classList.remove('hidden');
+        hudProd.classList.add('hidden');
+      } else {
+        hudTop.classList.add('hidden');
+        hudBottom.classList.add('hidden');
+        hudProd.classList.remove('hidden');
+      }
+
+      // 3種類のフラットカラーテーマ（水の色が背景ベース、mixedは乳化時の中間色）
+      const THEMES = [
+        {
+          water: [32, 144, 245],
+          oil: [250, 188, 34],
+          mixed: [128, 204, 168]
+        },
+        {
+          water: [28, 198, 224],
+          oil: [255, 106, 138],
+          mixed: [196, 164, 212]
+        },
+        {
+          water: [112, 86, 236],
+          oil: [214, 232, 56],
+          mixed: [172, 212, 156]
+        }
+      ];
+      let themeIdx = 0;
+
+      // 油粒子プール: ベース200個（最大粒子サイズを従来の約75%に細密化しつつ油層40%を維持）× 最大4分割 = 800
+      const BASE_OIL = 200;
+      const SUBS_PER_BASE = 3; // 乳化時は1粒子あたり最大4分割（半径は1/2まで細粒化）
+      const TOTAL_POOL = BASE_OIL * (1 + SUBS_PER_BASE); // 800
+      const SPLIT_ON = [0.30, 0.58, 0.80];
+      const SPLIT_OFF = [0.16, 0.40, 0.64];
+      const SPLIT_ANG = [0, Math.PI, Math.PI * 0.5];
+
+      // 粒子状態
+      const pActive = new Uint8Array(TOTAL_POOL);
+      const pMerging = new Uint8Array(TOTAL_POOL);
+      const pParentId = new Int16Array(TOTAL_POOL); // -1: ベース粒子, >=0: 親ID
+
+      const pX = new Float32Array(TOTAL_POOL);
+      const pY = new Float32Array(TOTAL_POOL);
+      const pVx = new Float32Array(TOTAL_POOL);
+      const pVy = new Float32Array(TOTAL_POOL);
+      const pR = new Float32Array(TOTAL_POOL);
+      const pScale = new Float32Array(TOTAL_POOL);
+
+      // 個体差・ばらけ・まばら再合体用パラメータ
+      const pSizeSeed = new Float32Array(TOTAL_POOL);   // サイズ差 (0.68..1.22)
+      const pBuoyRand = new Float32Array(TOTAL_POOL);   // ランダム浮力係数 (0.62..1.46)
+      const pPhase = new Float32Array(TOTAL_POOL);      // 個別揺らぎ位相
+      const pFreq = new Float32Array(TOTAL_POOL);       // 個別揺らぎ周波数
+      const pCoolMult = new Float32Array(TOTAL_POOL);   // 冷却スピード個体差 (0.55..1.65)
+      const pSplitBias = new Float32Array(TOTAL_POOL);  // 分裂/合体しきい値ズレ (-0.08..+0.08)
+      const pGrowRate = new Float32Array(TOTAL_POOL);   // サイズ復帰速度の個体差（従来の1/2: 1.5..3.0）
+      const pMergeDelay = new Float32Array(TOTAL_POOL); // 子の再合体開始ディレイ（秒）
+
+      const pHeat = new Float32Array(TOTAL_POOL);
+      const pSameCnt = new Uint16Array(TOTAL_POOL);
+
+      // テーマ切替時の滑らかな現在色（水・油・乳化中間色）
+      let curWaterR = THEMES[0].water[0];
+      let curWaterG = THEMES[0].water[1];
+      let curWaterB = THEMES[0].water[2];
+      let curOilR = THEMES[0].oil[0];
+      let curOilG = THEMES[0].oil[1];
+      let curOilB = THEMES[0].oil[2];
+      let curMixR = THEMES[0].mixed[0];
+      let curMixG = THEMES[0].mixed[1];
+      let curMixB = THEMES[0].mixed[2];
+      let frameMaxHeat = 0;
+
+      // 固定長空間ハッシュグリッド（仮想計算枠 simW x simH 用）
+      const MAX_PER_CELL = 36;
+      let cellSize = 48;
+      let gridCols = 1;
+      let gridRows = 1;
+      let cellCounts = new Int32Array(1);
+      let cellItems = new Int32Array(MAX_PER_CELL);
+
+      // 油メタボール場 + 局所乳化クラウド場 + Marching Squares バッファ
+      const ISO_LEVEL = 0.42;
+      const EMUL_MIST_ISO = 0.28;
+      const EMUL_CORE_ISO = 0.44;
+      let mStep = 10;
+      let mCols = 16;
+      let mRows = 16;
+      let mDx = 10;
+      let mDy = 10;
+      let mNx = 19;
+      let mNy = 19;
+      let mFieldLen = 361;
+      let mEdgeCount = 722;
+      let mField = new Float32Array(1);
+      let mEmulField = new Float32Array(1);
+      let mEdgeNext = new Int32Array(1);
+      let mEdgeX = new Float32Array(1);
+      let mEdgeY = new Float32Array(1);
+      let mActiveEdges = new Int32Array(1);
+      let mLoopCap = 4096;
+      let mLoopX = new Float32Array(mLoopCap);
+      let mLoopY = new Float32Array(mLoopCap);
+      let mSmoothX = new Float32Array(mLoopCap);
+      let mSmoothY = new Float32Array(mLoopCap);
+
+      // 画面サイズ（レンダリング枠）と、ひと回り大きい計算枠（画面端の隙間防止用）
+      let W = 0;
+      let H = 0;
+      let basePhysR = 14;
+      let padEdge = 16;
+      let simMinX = -16;
+      let simMaxX = 376;
+      let simMinY = -16;
+      let simMaxY = 656;
+      let simW = 392;
+      let simH = 672;
+      let initialized = false;
+      let solidResetNeeded = true;
+
+      // 重力・センサー状態
+      let gx = 0;
+      let gy = 1;
+      let effGDirX = 0;
+      let effGDirY = 1;
+      let invertGravity = false;
+      let sensorEnabled = false;
+      let sensorUserOff = false;
+      let sensorListenerAttached = false;
+      let sensorWorking = false;
+      let sensorPrompted = false;
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '') ||
+                    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      let lpX = 0;
+      let lpY = 0;
+      let lpZ = 0;
+      let lpReady = false;
+
+      // 常時ゆらぎ（5秒周期のサイン波・±8度の重力オフセット）
+      const SWAY_PERIOD = 5;
+      const SWAY_MAX_DEG = 8;
+      const SWAY_MAX_RAD = SWAY_MAX_DEG * (Math.PI / 180);
+      let swayElapsed = 0;
+      let swayAngleRad = 0;
+
+      // 製品用HUDのフェード制御（タップでフェードイン → 5秒無操作でフェードアウト）
+      const PROD_HUD_HOLD_SEC = 5.0;
+      const PROD_HUD_FADE_IN_SEC = 0.28;
+      const PROD_HUD_FADE_OUT_SEC = 0.90;
+      let prodHudTarget = 0;
+      let prodHudOpacity = 0;
+      let prodHudLastRendered = -1;
+      let prodHudRemain = 0;
+
+      // UI・インタラクション状態（デバッグUI無効時もこの初期値がそのまま適用される）
+      let holdShake = false;
+      let burstShakeTime = 0;
+      let metaballEnabled = true;  // 初期値 ON（OFFで粒子円表示）
+      let blurEnabled = false;     // 初期値 OFF
+      let transparentOil = false;  // 初期値 OFF
+      let uiVisible = true;        // デバッグHUD内の表示切替
+      let wavePhase = 0.7;         // 個別揺らぎ・シェイク用位相
+      let plumePhase = 1.6;        // 反転プルーム用位相（反転中はほぼ固定して山と谷を維持）
+      let prevInvertDepth = 0;
+      let prevGDirX = 0;
+      let prevGDirY = 1;
+      const pointer = { active: false, x: 0, y: 0, vx: 0, vy: 0 };
+
+      function clamp(v, lo, hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
+      }
+
+      function getViewportSize() {
+        const rawW = window.innerWidth || document.documentElement.clientWidth || 360;
+        const rawH = window.innerHeight || document.documentElement.clientHeight || 640;
+        return {
+          w: Math.max(120, Math.floor(Number.isFinite(rawW) ? rawW : 360)),
+          h: Math.max(120, Math.floor(Number.isFinite(rawH) ? rawH : 640))
+        };
+      }
+
+      function computeSimMetrics(w, h) {
+        // BASE_OIL=200 で最大粒子サイズを従来の約75%に抑えつつ、画面外マージン込みで表示面積の約40%を満たす半径を算出
+        const baseOrig = 0.595 * Math.sqrt((w * h) / 300) * Math.sqrt(120 / BASE_OIL);
+        const origOilArea = w * (h * 0.40);
+        let r = baseOrig;
+        for (let k = 0; k < 5; k++) {
+          const p = r * 1.05;
+          const areaNeeded = (w + 2 * p) * (h * 0.40 + p);
+          r = baseOrig * Math.sqrt(areaNeeded / origOilArea);
+        }
+        basePhysR = clamp(r, 5.5, Math.max(w, h) * 0.095);
+        padEdge = basePhysR * 1.05;
+        simMinX = -padEdge;
+        simMaxX = w + padEdge;
+        simMinY = -padEdge;
+        simMaxY = h + padEdge;
+        simW = simMaxX - simMinX;
+        simH = simMaxY - simMinY;
+      }
+
+      function rebuildGrid(sw, sh, r) {
+        // 表面張力の最大到達距離 sumR * 1.72 を3x3セルで取りこぼさない幅
+        cellSize = Math.max(20, r * 3.6);
+        gridCols = Math.max(1, Math.ceil(sw / cellSize));
+        gridRows = Math.max(1, Math.ceil(sh / cellSize));
+        const numCells = gridCols * gridRows;
+        if (cellCounts.length < numCells) {
+          cellCounts = new Int32Array(numCells);
+          cellItems = new Int32Array(numCells * MAX_PER_CELL);
+        }
+
+        // スカラー場グリッド（負荷を抑えつつ細かい油滴の輪郭も滑らかに追える解像度）
+        mStep = clamp(r * 0.55, 8.5, 17);
+        mCols = Math.max(14, Math.round(sw / mStep));
+        mRows = Math.max(14, Math.round(sh / mStep));
+        mDx = sw / mCols;
+        mDy = sh / mRows;
+        mNx = mCols + 3;
+        mNy = mRows + 3;
+        mFieldLen = mNx * mNy;
+        mEdgeCount = mFieldLen * 2;
+
+        if (mField.length < mFieldLen) {
+          mField = new Float32Array(mFieldLen);
+          mEmulField = new Float32Array(mFieldLen);
+        }
+        if (mEdgeNext.length < mEdgeCount) {
+          mEdgeNext = new Int32Array(mEdgeCount);
+          mEdgeX = new Float32Array(mEdgeCount);
+          mEdgeY = new Float32Array(mEdgeCount);
+          mActiveEdges = new Int32Array(mEdgeCount);
+        }
+        if (mLoopCap < mEdgeCount) {
+          mLoopCap = mEdgeCount;
+          mLoopX = new Float32Array(mLoopCap);
+          mLoopY = new Float32Array(mLoopCap);
+          mSmoothX = new Float32Array(mLoopCap);
+          mSmoothY = new Float32Array(mLoopCap);
+        }
+      }
+
+      function applyCanvasSize(w, h) {
+        W = w;
+        H = h;
+        canvas.width = W;
+        canvas.height = H;
+        frameCanvas.width = W;
+        frameCanvas.height = H;
+        oilCanvas.width = W;
+        oilCanvas.height = H;
+        solidResetNeeded = true;
+      }
+
+      // 反転・大きく傾けた際にプルーム位置と浮力のランダムばらつきを新しくする
+      function refreshPlumePattern() {
+        plumePhase += 1.65 + Math.random() * 2.1;
+        for (let i = 0; i < TOTAL_POOL; i++) {
+          pBuoyRand[i] = 0.62 + Math.random() * 0.84;
+        }
+      }
+
+      function getBaseActiveCount(baseIdx) {
+        let count = 1;
+        const cBase = BASE_OIL + baseIdx * SUBS_PER_BASE;
+        for (let s = 0; s < SUBS_PER_BASE; s++) {
+          if (pActive[cBase + s] === 1 && pMerging[cBase + s] === 0) count++;
+        }
+        return count;
+      }
+
+      // 面積保存しつつ滑らかに親のサイズを戻す（子が縮みながら吸収されるのに連動）
+      function getParentTargetScale(baseIdx) {
+        const cBase = BASE_OIL + baseIdx * SUBS_PER_BASE;
+        let childAreaSum = 0;
+        let activeTotal = 1;
+        for (let s = 0; s < SUBS_PER_BASE; s++) {
+          const cid = cBase + s;
+          if (pActive[cid] === 1) {
+            const sc = pScale[cid];
+            childAreaSum += sc * sc;
+            activeTotal++;
+          }
+        }
+        if (activeTotal === 1) return 1.0;
+        const minArea = 1 / activeTotal;
+        const targetArea = clamp(1.0 - childAreaSum, minArea, 1.0);
+        return Math.sqrt(targetArea);
+      }
+
+      function initSimulation(w, h) {
+        applyCanvasSize(w, h);
+        computeSimMetrics(W, H);
+        rebuildGrid(simW, simH, basePhysR);
+
+        pActive.fill(0);
+        pMerging.fill(0);
+        pHeat.fill(0);
+        pScale.fill(1);
+        pSameCnt.fill(0);
+        pMergeDelay.fill(0);
+        frameMaxHeat = 0;
+
+        const theme = THEMES[themeIdx];
+        curWaterR = theme.water[0];
+        curWaterG = theme.water[1];
+        curWaterB = theme.water[2];
+        curOilR = theme.oil[0];
+        curOilG = theme.oil[1];
+        curOilB = theme.oil[2];
+        curMixR = theme.mixed[0];
+        curMixG = theme.mixed[1];
+        curMixB = theme.mixed[2];
+        document.body.style.background = `rgb(${theme.water[0]},${theme.water[1]},${theme.water[2]})`;
+        updateThemePreview();
+
+        // 仮想枠の上側（画面外上部〜見えている上40%付近）に油を初期配置
+        const wallPad = basePhysR * 0.72;
+        const xMin = simMinX + wallPad;
+        const xMax = simMaxX - wallPad;
+        const yMin = simMinY + wallPad;
+        const yMax = H * 0.40 - basePhysR * 0.25;
+        const oilW = Math.max(basePhysR * 2, xMax - xMin);
+        const oilH = Math.max(basePhysR * 2, yMax - yMin);
+
+        const oilCols = Math.max(6, Math.round(Math.sqrt(BASE_OIL * (oilW / oilH))));
+        const oilRows = Math.max(4, Math.ceil(BASE_OIL / oilCols));
+        const oilStepX = oilW / Math.max(1, oilCols - 0.5);
+        const oilStepY = oilH / Math.max(1, oilRows);
+
+        for (let i = 0; i < BASE_OIL; i++) {
+          const col = i % oilCols;
+          const row = (i / oilCols) | 0;
+          const stagger = (row & 1) ? oilStepX * 0.5 : 0;
+
+          const sizeSeed = 0.68 + Math.random() * 0.54; // 0.68..1.22（最大半径は従来の約75%）
+          const r0 = basePhysR * sizeSeed;
+          const wm = r0 * 0.72;
+          const ox = clamp(xMin + col * oilStepX + stagger + (Math.random() - 0.5) * oilStepX * 0.16, simMinX + wm, simMaxX - wm);
+          const oy = clamp(yMin + (row + 0.35) * oilStepY + (Math.random() - 0.5) * oilStepY * 0.16, simMinY + wm, yMax);
+
+          pActive[i] = 1;
+          pParentId[i] = -1;
+          pX[i] = ox;
+          pY[i] = oy;
+          pVx[i] = 0;
+          pVy[i] = 0;
+          pSizeSeed[i] = sizeSeed;
+          pBuoyRand[i] = 0.62 + Math.random() * 0.84;
+          pScale[i] = 1;
+          pR[i] = r0;
+          pPhase[i] = Math.random() * Math.PI * 2;
+          pFreq[i] = 0.70 + Math.random() * 1.15;
+          pCoolMult[i] = 0.55 + Math.random() * 1.10;
+          pSplitBias[i] = (Math.random() - 0.5) * 0.16;
+          pGrowRate[i] = 1.5 + Math.random() * 1.5; // 合体時の伸縮スピードを従来の約1/2に
+
+          for (let s = 0; s < SUBS_PER_BASE; s++) {
+            const cid = BASE_OIL + i * SUBS_PER_BASE + s;
+            pParentId[cid] = i;
+            pSizeSeed[cid] = sizeSeed * (0.86 + Math.random() * 0.24);
+            pBuoyRand[cid] = 0.68 + Math.random() * 0.84;
+            pPhase[cid] = Math.random() * Math.PI * 2;
+            pFreq[cid] = 0.80 + Math.random() * 1.25;
+            pCoolMult[cid] = pCoolMult[i] * (0.85 + Math.random() * 0.30);
+            pSplitBias[cid] = pSplitBias[i];
+            pGrowRate[cid] = 1.5 + Math.random() * 1.5;
+          }
+        }
+
+        initialized = true;
+      }
+
+      function handleResize() {
+        const vp = getViewportSize();
+        if (!initialized) {
+          initSimulation(vp.w, vp.h);
+          return;
+        }
+        if (vp.w === W && vp.h === H) return;
+
+        const oldSimMinX = simMinX;
+        const oldSimMinY = simMinY;
+        const oldSimW = simW;
+        const oldSimH = simH;
+
+        applyCanvasSize(vp.w, vp.h);
+        computeSimMetrics(W, H);
+        rebuildGrid(simW, simH, basePhysR);
+
+        for (let i = 0; i < TOTAL_POOL; i++) {
+          if (!pActive[i]) continue;
+          const baseIdx = pParentId[i] >= 0 ? pParentId[i] : i;
+          const scale = pParentId[i] >= 0 ? (1 / Math.sqrt(getBaseActiveCount(baseIdx))) : getParentTargetScale(baseIdx);
+          pScale[i] = scale;
+          pR[i] = basePhysR * pSizeSeed[i] * scale;
+          const wm = pR[i] * 0.72;
+          const nx = simMinX + ((pX[i] - oldSimMinX) / oldSimW) * simW;
+          const ny = simMinY + ((pY[i] - oldSimMinY) / oldSimH) * simH;
+          pX[i] = clamp(nx, simMinX + wm, simMaxX - wm);
+          pY[i] = clamp(ny, simMinY + wm, simMaxY - wm);
+        }
+      }
+
+      window.addEventListener('resize', handleResize);
+      if (typeof ResizeObserver !== 'undefined') {
+        try {
+          const ro = new ResizeObserver(() => handleResize());
+          ro.observe(document.body);
+        } catch (_) {}
+      }
+
+      // シェイクエネルギー付与（受熱量に個体差をつけ、乳化＆まばらな再分離を演出）
+      function applyShakeEnergy(ax, ay, mag) {
+        if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(mag)) return;
+        const capped = Math.min(mag, 34);
+        for (let i = 0; i < TOTAL_POOL; i++) {
+          if (!pActive[i]) continue;
+          pVx[i] += (-ax * 22) + (Math.random() - 0.5) * capped * 20;
+          pVy[i] += (-ay * 22) + (Math.random() - 0.5) * capped * 20;
+          if (capped > 4.8) {
+            const heatJitter = 0.68 + Math.random() * 0.64;
+            pHeat[i] = clamp(pHeat[i] + (capped - 4.8) * 0.0044 * heatJitter, 0, 1);
+          }
+        }
+      }
+
+      // 製品用HUDのフェードイン／5秒タイマーリセット（フェードアウト中でもその時点の透明度からフェードイン）
+      function showProdHud() {
+        if (DEBUG_MODE) return;
+        prodHudTarget = 1;
+        prodHudRemain = PROD_HUD_HOLD_SEC;
+        hudProd.classList.add('interactive');
+      }
+
+      function updateProdHud(dt) {
+        if (DEBUG_MODE) return;
+        if (prodHudTarget === 1) {
+          if (prodHudOpacity < 1) {
+            prodHudOpacity = Math.min(1, prodHudOpacity + dt / PROD_HUD_FADE_IN_SEC);
+          }
+          prodHudRemain -= dt;
+          if (prodHudRemain <= 0) {
+            prodHudTarget = 0;
+            prodHudRemain = 0;
+            hudProd.classList.remove('interactive');
+          }
+        } else if (prodHudOpacity > 0) {
+          prodHudOpacity = Math.max(0, prodHudOpacity - dt / PROD_HUD_FADE_OUT_SEC);
+        }
+
+        if (prodHudOpacity !== prodHudLastRendered) {
+          hudProd.style.opacity = prodHudOpacity.toFixed(3);
+          prodHudLastRendered = prodHudOpacity;
+        }
+      }
+
+      // 次に選ばれる油（左半円）と水（右半円）の色をプレビューボタンへ反映
+      function updateThemePreview() {
+        const nextTheme = THEMES[(themeIdx + 1) % THEMES.length];
+        themeHalfOil.style.backgroundColor = `rgb(${nextTheme.oil[0]},${nextTheme.oil[1]},${nextTheme.oil[2]})`;
+        themeHalfWater.style.backgroundColor = `rgb(${nextTheme.water[0]},${nextTheme.water[1]},${nextTheme.water[2]})`;
+      }
+
+      function cycleTheme() {
+        themeIdx = (themeIdx + 1) % THEMES.length;
+        const wCol = THEMES[themeIdx].water;
+        document.body.style.background = `rgb(${wCol[0]},${wCol[1]},${wCol[2]})`;
+        updateThemePreview();
+        solidResetNeeded = true;
+      }
+
+      function updateSensorUI(debugLabel) {
+        btnProdSensor.classList.toggle('on', sensorEnabled);
+        btnProdSensor.setAttribute('aria-pressed', sensorEnabled ? 'true' : 'false');
+        if (debugLabel) {
+          sensorTextEl.textContent = debugLabel;
+        }
+      }
+
+      function attachSensorListener() {
+        if (sensorListenerAttached) return;
+        window.addEventListener('devicemotion', onDeviceMotion, { passive: true });
+        sensorListenerAttached = true;
+      }
+
+      function disableSensors() {
+        sensorEnabled = false;
+        sensorUserOff = true;
+        if (sensorListenerAttached) {
+          window.removeEventListener('devicemotion', onDeviceMotion);
+          sensorListenerAttached = false;
+        }
+        lpReady = false;
+        updateSensorUI('センサー: OFF');
+      }
+
+      // 加速度センサー（DeviceMotionEvent）処理
+      function onDeviceMotion(e) {
+        try {
+          if (sensorUserOff) return;
+          const ag = e.accelerationIncludingGravity;
+          if (!ag || (ag.x === null && ag.y === null)) return;
+
+          const rawX = Number.isFinite(ag.x) ? ag.x : 0;
+          const rawY = Number.isFinite(ag.y) ? ag.y : 0;
+          const rawZ = Number.isFinite(ag.z) ? ag.z : 0;
+
+          if (!sensorWorking || !sensorEnabled) {
+            sensorWorking = true;
+            sensorEnabled = true;
+            updateSensorUI('センサー: 動作中');
+          }
+
+          let angle = 0;
+          try {
+            if (screen.orientation && typeof screen.orientation.angle === 'number') {
+              angle = screen.orientation.angle;
+            } else if (typeof window.orientation === 'number') {
+              angle = window.orientation;
+            }
+          } catch (_) {}
+
+          let sx = rawX;
+          let sy = rawY;
+          if (angle === 90) {
+            sx = -rawY;
+            sy = rawX;
+          } else if (angle === -90 || angle === 270) {
+            sx = rawY;
+            sy = -rawX;
+          } else if (angle === 180) {
+            sx = -rawX;
+            sy = -rawY;
+          }
+
+          const sign = (isIOS ? 1 : -1) * (invertGravity ? -1 : 1);
+          const tx = clamp((sx / 9.81) * sign, -1.5, 1.5);
+          const ty = clamp((-sy / 9.81) * sign, -1.5, 1.5);
+
+          if (Number.isFinite(tx) && Number.isFinite(ty)) {
+            gx += (tx - gx) * 0.18;
+            gy += (ty - gy) * 0.18;
+          }
+
+          let lx = 0;
+          let ly = 0;
+          let lz = 0;
+          const acc = e.acceleration;
+          if (acc && Number.isFinite(acc.x) && Number.isFinite(acc.y)) {
+            lx = acc.x;
+            ly = acc.y;
+            lz = Number.isFinite(acc.z) ? acc.z : 0;
+          } else {
+            if (!lpReady) {
+              lpX = rawX;
+              lpY = rawY;
+              lpZ = rawZ;
+              lpReady = true;
+            }
+            lpX = 0.82 * lpX + 0.18 * rawX;
+            lpY = 0.82 * lpY + 0.18 * rawY;
+            lpZ = 0.82 * lpZ + 0.18 * rawZ;
+            lx = rawX - lpX;
+            ly = rawY - lpY;
+            lz = rawZ - lpZ;
+          }
+
+          const mag = Math.hypot(lx, ly, lz);
+          if (Number.isFinite(mag) && mag > 4.6) {
+            applyShakeEnergy(lx * sign, -ly * sign, mag);
+          }
+        } catch (_) {}
+      }
+
+      function enableSensors(fromTap, passiveProbe) {
+        try {
+          if (typeof DeviceMotionEvent === 'undefined') {
+            sensorEnabled = false;
+            updateSensorUI('センサー: 非対応');
+            return;
+          }
+          if (typeof DeviceMotionEvent.requestPermission === 'function') {
+            if (!fromTap || passiveProbe) return;
+            sensorUserOff = false;
+            DeviceMotionEvent.requestPermission()
+              .then((res) => {
+                if (res === 'granted') {
+                  attachSensorListener();
+                  sensorEnabled = true;
+                  updateSensorUI('センサー: ON');
+                } else {
+                  sensorEnabled = false;
+                  updateSensorUI('センサー: 拒否');
+                }
+              })
+              .catch(() => {
+                sensorEnabled = false;
+                updateSensorUI('センサー: 要HTTPS');
+              });
+          } else {
+            sensorUserOff = false;
+            attachSensorListener();
+            if (!passiveProbe) {
+              sensorEnabled = true;
+              updateSensorUI('センサー: ON');
+              setTimeout(() => {
+                if (sensorEnabled && !sensorWorking) {
+                  sensorTextEl.textContent = 'センサー: 待機中';
+                }
+              }, 1200);
+            }
+          }
+        } catch (_) {
+          sensorEnabled = false;
+          updateSensorUI('センサー: 非対応');
+        }
+      }
+
+      function toggleSensors() {
+        sensorPrompted = true;
+        if (sensorEnabled) {
+          disableSensors();
+        } else {
+          enableSensors(true, false);
+        }
+      }
+
+      function onUserGesture() {
+        if (!DEBUG_MODE) {
+          showProdHud();
+          // 製品モードではiOSの許可ダイアログを意図せず出さないため、非iOSのみ裏でセンサー接続を試行
+          if (!sensorPrompted && !sensorUserOff) {
+            sensorPrompted = true;
+            enableSensors(false, true);
+          }
+          return;
+        }
+        if (sensorPrompted || sensorUserOff) return;
+        sensorPrompted = true;
+        enableSensors(true, false);
+      }
+
+      window.addEventListener('pointerdown', onUserGesture, { passive: true });
+
+      // Android等（許可ダイアログ不要端末）は起動時に裏でセンサー待受を開始し、実データが届けば自動でON点灯
+      enableSensors(false, true);
+
+      // 製品用HUDボタン操作
+      btnProdSensor.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showProdHud();
+        toggleSensors();
+      });
+
+      btnProdTheme.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showProdHud();
+        cycleTheme();
+      });
+
+      // デバッグ用HUDボタン操作
+      btnSensor.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleSensors();
+      });
+
+      btnUi.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onUserGesture();
+        uiVisible = !uiVisible;
+        if (uiVisible) {
+          btnSensor.classList.remove('hidden');
+          hudBottom.classList.remove('hidden');
+          hudTop.classList.remove('ui-hidden');
+          btnUi.textContent = 'UI: ON';
+          btnUi.classList.remove('restore');
+        } else {
+          btnSensor.classList.add('hidden');
+          hudBottom.classList.add('hidden');
+          hudTop.classList.add('ui-hidden');
+          btnUi.textContent = 'UI表示';
+          btnUi.classList.add('restore');
+        }
+      });
+
+      btnShake.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        onUserGesture();
+        holdShake = true;
+        burstShakeTime = 1.25;
+        btnShake.classList.add('active');
+      });
+
+      const endShake = () => {
+        holdShake = false;
+        if (burstShakeTime <= 0) {
+          btnShake.classList.remove('active');
+        }
+      };
+      window.addEventListener('pointerup', endShake);
+      window.addEventListener('pointercancel', endShake);
+
+      btnInvert.addEventListener('click', () => {
+        onUserGesture();
+        invertGravity = !invertGravity;
+        gx = -gx;
+        gy = -gy;
+        refreshPlumePattern();
+        btnInvert.classList.toggle('active', invertGravity);
+      });
+
+      btnMetaball.addEventListener('click', () => {
+        onUserGesture();
+        metaballEnabled = !metaballEnabled;
+        btnMetaball.textContent = metaballEnabled ? 'メタボール: ON' : 'メタボール: OFF';
+        btnMetaball.classList.toggle('active', metaballEnabled);
+        solidResetNeeded = true;
+      });
+
+      btnBlur.addEventListener('click', () => {
+        onUserGesture();
+        blurEnabled = !blurEnabled;
+        btnBlur.textContent = blurEnabled ? 'ブラー: ON' : 'ブラー: OFF';
+        btnBlur.classList.toggle('active', blurEnabled);
+        solidResetNeeded = true;
+      });
+
+      btnAlpha.addEventListener('click', () => {
+        onUserGesture();
+        transparentOil = !transparentOil;
+        btnAlpha.textContent = transparentOil ? '透過: ON' : '透過: OFF';
+        btnAlpha.classList.toggle('active', transparentOil);
+      });
+
+      btnTheme.addEventListener('click', () => {
+        onUserGesture();
+        cycleTheme();
+      });
+
+      // タッチ・マウスドラッグ撹拌
+      canvas.addEventListener('pointerdown', (e) => {
+        onUserGesture();
+        pointer.active = true;
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+        pointer.vx = 0;
+        pointer.vy = 0;
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!pointer.active) return;
+        pointer.vx = clamp((e.clientX - pointer.x) * 24, -1200, 1200);
+        pointer.vy = clamp((e.clientY - pointer.y) * 24, -1200, 1200);
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+      });
+
+      window.addEventListener('pointerup', () => {
+        pointer.active = false;
+      });
+
+      window.addEventListener('pointercancel', () => {
+        pointer.active = false;
+      });
+
+      // 子粒子生成（乳化による面積保存分裂: 最大4分割 + 個別合体ディレイ設定）
+      function spawnChild(parentIdx, childIdx, angleSeed, slotIdx) {
+        const off = pR[parentIdx] * 0.58;
+        const initScale = slotIdx === 0 ? 0.70710678 : (slotIdx === 1 ? 0.57735027 : 0.5);
+        pActive[childIdx] = 1;
+        pMerging[childIdx] = 0;
+        pMergeDelay[childIdx] = 0.08 + Math.random() * 0.85; // 再合体の開始をまばらに遅延
+        pX[childIdx] = clamp(pX[parentIdx] + Math.cos(angleSeed) * off, simMinX + 6, simMaxX - 6);
+        pY[childIdx] = clamp(pY[parentIdx] + Math.sin(angleSeed) * off, simMinY + 6, simMaxY - 6);
+        pVx[childIdx] = pVx[parentIdx] + Math.cos(angleSeed) * 68;
+        pVy[childIdx] = pVy[parentIdx] + Math.sin(angleSeed) * 68;
+        pScale[childIdx] = initScale;
+        pR[childIdx] = basePhysR * pSizeSeed[childIdx] * initScale;
+        pHeat[childIdx] = pHeat[parentIdx];
+        pSameCnt[childIdx] = pSameCnt[parentIdx];
+      }
+
+      // 油粒子ペア処理: 質量重みPBD + 追い越しスリップ + 表面張力（乳化中・反転中は自動で緩める）
+      function resolveOilPair(a, b, subDt, gDirX, gDirY, perpX, perpY, invertDepth, tearEase, xsph, minDistMult, firstIter) {
+        let dx = pX[b] - pX[a];
+        let dy = pY[b] - pY[a];
+        const sumR = pR[a] + pR[b];
+        const cohDist = sumR * 1.72;
+        let d2 = dx * dx + dy * dy;
+
+        if (d2 >= cohDist * cohDist) return;
+        if (d2 < 1e-6) {
+          const ang = ((a * 73 + b * 137) & 255) * (Math.PI * 2 / 256);
+          dx = Math.cos(ang) * 0.01;
+          dy = Math.sin(ang) * 0.01;
+          d2 = 1e-4;
+        }
+
+        const dist = Math.sqrt(d2);
+        const nx = dx / dist;
+        const ny = dy / dist;
+
+        if (firstIter && dist < sumR * 1.38) {
+          pSameCnt[a]++;
+          pSameCnt[b]++;
+        }
+
+        const avgHeat = (pHeat[a] + pHeat[b]) * 0.5;
+        const minDist = sumR * minDistMult;
+
+        if (dist < minDist) {
+          const ra = pR[a];
+          const rb = pR[b];
+          const invMa = 1 / Math.max(12, ra * ra);
+          const invMb = 1 / Math.max(12, rb * rb);
+          const invSum = invMa + invMb;
+          const wA = invMa / invSum;
+          const wB = invMb / invSum;
+
+          const overlap = minDist - dist;
+          const totalCorr = Math.min(overlap * 0.68, Math.min(ra, rb) * 0.85);
+          pX[a] -= nx * totalCorr * wA;
+          pY[a] -= ny * totalCorr * wA;
+          pX[b] += nx * totalCorr * wB;
+          pY[b] += ny * totalCorr * wB;
+
+          if (firstIter) {
+            const rvx = pVx[b] - pVx[a];
+            const rvy = pVy[b] - pVy[a];
+            const vn = rvx * nx + rvy * ny;
+            if (vn < 0) {
+              const imp = -0.34 * vn;
+              pVx[a] -= nx * imp * wA;
+              pVy[a] -= ny * imp * wA;
+              pVx[b] += nx * imp * wB;
+              pVy[b] += ny * imp * wB;
+            }
+
+            // 乳化中はXSPH粘性も下げて細かい粒が独立して漂いやすくする
+            const effXsph = xsph * (1 - avgHeat * 0.72);
+            pVx[a] += rvx * effXsph;
+            pVy[a] += rvy * effXsph;
+            pVx[b] -= rvx * effXsph;
+            pVy[b] -= rvy * effXsph;
+
+            // 高速なせん断衝突が起きた場合にもわずかに乳化熱を発生
+            const relSp2 = rvx * rvx + rvy * rvy;
+            if (relSp2 > 220000) {
+              const gain = Math.min(0.10, (Math.sqrt(relSp2) - 469) * 0.00028);
+              pHeat[a] = clamp(pHeat[a] + gain, 0, 1);
+              pHeat[b] = clamp(pHeat[b] + gain, 0, 1);
+            }
+
+            // 上昇中の追い越しスリップ: 小さく速い粒子が大きな粒子の真後ろから押したとき横へ抜ける
+            if (invertDepth > 0.06 && avgHeat < 0.45) {
+              const rDiff = ra - rb;
+              if (rDiff > basePhysR * 0.06 || rDiff < -basePhysR * 0.06) {
+                const alignG = nx * gDirX + ny * gDirY;
+                if (alignG > 0.22 || alignG < -0.22) {
+                  const side = (nx * perpX + ny * perpY) >= 0 ? 1.0 : -1.0;
+                  const slip = 230 * invertDepth * subDt;
+                  pVx[a] -= perpX * slip * side;
+                  pVy[a] -= perpY * slip * side;
+                  pVx[b] += perpX * slip * side;
+                  pVy[b] += perpY * slip * side;
+                }
+              }
+            }
+          }
+        } else if (firstIter) {
+          // 表面張力による引き合い（乳化中は強く抑えて小滴を水中に分散させ、冷めると合体させる）
+          const sepStrength = (1 - avgHeat * 0.94) * tearEase;
+          if (sepStrength > 0.08) {
+            const minCnt = pSameCnt[a] < pSameCnt[b] ? pSameCnt[a] : pSameCnt[b];
+            const surfaceWeight = clamp(1.15 - minCnt * 0.16, 0.15, 1.0);
+            const t = (dist - minDist) / Math.max(1e-3, cohDist - minDist);
+            const bell = Math.sin(t * Math.PI);
+            const coh = 150 * bell * surfaceWeight * sepStrength * subDt;
+
+            pVx[a] += nx * coh;
+            pVy[a] += ny * coh;
+            pVx[b] -= nx * coh;
+            pVy[b] -= ny * coh;
+          }
+        }
+
+        // 近距離での穏やかな背景圧（乳化中は微分散を助け、静置時は上層を平らに広げる）
+        if (firstIter && dist < sumR * 1.05) {
+          const press = (24 + avgHeat * 34) * (1 - dist / (sumR * 1.05)) * subDt;
+          pVx[a] -= nx * press;
+          pVy[a] -= ny * press;
+          pVx[b] += nx * press;
+          pVy[b] += ny * press;
+        }
+      }
+
+      // 2D物理ステップ（油粒子のみ + 小粒子優位の浮力 + 反転ちぎれ + 乳化分散＆1/2速まばら合体）
+      function stepPhysics(dt) {
+        if (!initialized || W < 100 || H < 100) return;
+
+        if (!Number.isFinite(gx) || !Number.isFinite(gy)) {
+          gx = 0;
+          gy = invertGravity ? -1 : 1;
+        }
+
+        if (burstShakeTime > 0) {
+          burstShakeTime -= dt;
+          if (burstShakeTime <= 0 && !holdShake) {
+            btnShake.classList.remove('active');
+          }
+        }
+
+        const shaking = holdShake || burstShakeTime > 0;
+        if (shaking) {
+          wavePhase += dt * 16;
+          applyShakeEnergy(Math.cos(wavePhase) * 14, Math.sin(wavePhase * 1.31) * 14, 23);
+        } else {
+          wavePhase += dt * 1.05;
+        }
+        plumePhase += dt * 0.10;
+
+        // 乳化熱による面積保存分裂（最大4分割）と「まばら＆1/2速」の再合体管理
+        for (let i = 0; i < BASE_OIL; i++) {
+          const cBase = BASE_OIL + i * SUBS_PER_BASE;
+          const lev = pHeat[i];
+          const bias = pSplitBias[i];
+
+          for (let s = 0; s < SUBS_PER_BASE; s++) {
+            const cid = cBase + s;
+            const onThresh = clamp(SPLIT_ON[s] + bias, 0.20, 0.88);
+            const offThresh = clamp(SPLIT_OFF[s] + bias, 0.08, onThresh - 0.10);
+
+            if (lev > onThresh && pActive[cid] === 0 && (s === 0 || pActive[cid - 1] === 1)) {
+              spawnChild(i, cid, i * 2.39996 + wavePhase + SPLIT_ANG[s], s);
+            } else if (lev < offThresh && pActive[cid] === 1 && pMerging[cid] === 0) {
+              if (pMergeDelay[cid] > 0) {
+                pMergeDelay[cid] -= dt;
+              } else {
+                pMerging[cid] = 1;
+              }
+            }
+          }
+
+          // 親の膨張は子がゆっくり縮む面積に連動し、従来の1/2の速度で滑らかに復帰
+          const targetScale = getParentTargetScale(i);
+          const rLerp = Math.min(1, dt * pGrowRate[i]);
+          pScale[i] += (targetScale - pScale[i]) * rLerp;
+          pR[i] = basePhysR * pSizeSeed[i] * pScale[i];
+        }
+
+        // センサーOFF時は重力方向を自然な垂直方向へ滑らかに戻す
+        if (!sensorEnabled) {
+          const targetGy = invertGravity ? -1 : 1;
+          const recK = Math.min(1, dt * 4.5);
+          gx += (0 - gx) * recK;
+          gy += (targetGy - gy) * recK;
+        }
+
+        // 常時ゆらぎ（5秒周期のサイン波・±8度の重力オフセットを連続適用）
+        swayElapsed = (swayElapsed + dt) % SWAY_PERIOD;
+        swayAngleRad = Math.sin((swayElapsed / SWAY_PERIOD) * Math.PI * 2) * SWAY_MAX_RAD;
+
+        const gLen = Math.hypot(gx, gy);
+        const baseGDirX = gLen > 0.05 ? gx / gLen : 0;
+        const baseGDirY = gLen > 0.05 ? gy / gLen : (invertGravity ? -1 : 1);
+        let gDirX = baseGDirX;
+        let gDirY = baseGDirY;
+        if (swayAngleRad !== 0) {
+          const cosS = Math.cos(swayAngleRad);
+          const sinS = Math.sin(swayAngleRad);
+          gDirX = baseGDirX * cosS - baseGDirY * sinS;
+          gDirY = baseGDirX * sinS + baseGDirY * cosS;
+        }
+        effGDirX = gDirX;
+        effGDirY = gDirY;
+        const gMag = gLen > 0.05 ? clamp(gLen, 0.15, 1.35) : 1.0;
+        const perpX = -gDirY;
+        const perpY = gDirX;
+
+        const gDot = gDirX * prevGDirX + gDirY * prevGDirY;
+        if (gDot < 0.35) {
+          refreshPlumePattern();
+          prevGDirX = gDirX;
+          prevGDirY = gDirY;
+        }
+
+        const cxMid = W * 0.5;
+        const cyMid = H * 0.5;
+        const halfSpanG = Math.max(1, 0.5 * (Math.abs(gDirX) * simW + Math.abs(gDirY) * simH));
+        const halfSpanP = Math.max(1, 0.5 * (Math.abs(perpX) * simW + Math.abs(perpY) * simH));
+
+        let vSum = 0;
+        let activeCnt = 0;
+        let maxHeat = 0;
+        for (let i = 0; i < TOTAL_POOL; i++) {
+          if (!pActive[i]) continue;
+          const rx = pX[i] - cxMid;
+          const ry = pY[i] - cyMid;
+          vSum += (rx * gDirX + ry * gDirY) / halfSpanG;
+          if (pHeat[i] > maxHeat) maxHeat = pHeat[i];
+          activeCnt++;
+        }
+        const avgOilV = activeCnt > 0 ? vSum / activeCnt : -0.6;
+        frameMaxHeat = maxHeat;
+
+        const invertDepth = clamp((avgOilV + 0.38) / 0.92, 0, 1);
+        if (prevInvertDepth < 0.25 && invertDepth > 0.50) {
+          refreshPlumePattern();
+        }
+        prevInvertDepth = invertDepth;
+
+        const SUBSTEPS = 2;
+        const PBD_ITERS = 3;
+        const subDt = dt / SUBSTEPS;
+        const invCell = 1 / cellSize;
+        const maxV = 880;
+        const maxV2 = maxV * maxV;
+
+        const tearEase = 1.0 - invertDepth * 0.70;
+        const xsph = 0.042 - invertDepth * 0.032;
+        const minDistMult = 0.94 - invertDepth * 0.18;
+
+        for (let step = 0; step < SUBSTEPS; step++) {
+          cellCounts.fill(0);
+
+          for (let i = 0; i < TOTAL_POOL; i++) {
+            if (!pActive[i]) continue;
+
+            const prevSame = pSameCnt[i];
+            pSameCnt[i] = 0;
+
+            const parentId = pParentId[i];
+            if (parentId >= 0) {
+              pHeat[i] += (pHeat[parentId] - pHeat[i]) * subDt * 1.8;
+
+              if (pMerging[i] === 1) {
+                const dx = pX[parentId] - pX[i];
+                const dy = pY[parentId] - pY[i];
+                const dist = Math.hypot(dx, dy) || 1;
+                // 合体時の吸い込み＆収縮速度を従来の約1/2にし、途中で消えず最後まで滑らかに縮み切る
+                const pullAcc = dist > (pR[parentId] + pR[i]) * 0.35 ? 520 : 220;
+                pVx[i] += ((dx / dist) * pullAcc + (pVx[parentId] - pVx[i]) * 3.5) * subDt;
+                pVy[i] += ((dy / dist) * pullAcc + (pVy[parentId] - pVy[i]) * 3.5) * subDt;
+                pScale[i] *= (1 - subDt * 1.15);
+                pR[i] = basePhysR * pSizeSeed[i] * pScale[i];
+
+                if (pScale[i] < 0.16 || pR[i] < 1.8) {
+                  pActive[i] = 0;
+                  pMerging[i] = 0;
+                  pScale[i] = 0;
+                  continue;
+                }
+              } else {
+                const count = getBaseActiveCount(parentId);
+                const targetScale = 1 / Math.sqrt(count);
+                pScale[i] += (targetScale - pScale[i]) * Math.min(1, subDt * pGrowRate[i]);
+                pR[i] = basePhysR * pSizeSeed[i] * pScale[i];
+              }
+            }
+
+            // 乳化中は浮力を大きく抑えて細かい油滴が水中にしばらく漂うようにする
+            const heat = pHeat[i];
+            const emulDamp = 1 - heat * 0.86;
+            const rx = pX[i] - cxMid;
+            const ry = pY[i] - cyMid;
+            const u = clamp((rx * perpX + ry * perpY) / halfSpanP, -1, 1);
+            const v = clamp((rx * gDirX + ry * gDirY) / halfSpanG, -1, 1);
+
+            // 1. 「小さい粒子ほど強い浮力」＋周囲が疎な粒ほど先行しやすい＋ランダム揺らぎ
+            const rNorm = pR[i] / basePhysR;
+            const invSize = clamp(1 / Math.max(0.35, rNorm), 0.72, 2.15);
+            const sizeBuoy = 0.22 + 0.84 * Math.pow(invSize, 1.80);
+            const clusterMod = clamp(1.25 - 0.08 * Math.min(prevSame, 6), 0.78, 1.25);
+            const indRand = pBuoyRand[i] * (1.0 + 0.24 * Math.sin(wavePhase * pFreq[i] + pPhase[i]));
+
+            // 2. 反転時のちぎれ（レイリー・テイラー不安定性）
+            let plumeMod = 1.0;
+            let lateralFlow = 0;
+            if (invertDepth > 0.02 && emulDamp > 0.22) {
+              const w1 = Math.sin(u * Math.PI * 2.35 + plumePhase);
+              const w2 = Math.cos(u * Math.PI * 4.10 - plumePhase * 0.7);
+              const riseZone = clamp((v + 0.58) / 0.58, 0, 1);
+              const plumeWave = 0.88 * w1 + 0.42 * w2;
+              const minMod = 0.16 - 0.42 * clamp((invertDepth - 0.25) / 0.75, 0, 1);
+              plumeMod = clamp(1.0 + invertDepth * riseZone * plumeWave, minMod, 2.55);
+
+              const gatherU = Math.cos(u * Math.PI * 2.35 + plumePhase);
+              const wander = Math.sin(wavePhase * pFreq[i] * 1.45 + pPhase[i]);
+              lateralFlow = (gatherU * 155 + wander * 92) * invertDepth * riseZone * emulDamp;
+            }
+
+            const buoyAcc = 335 * gMag * sizeBuoy * clusterMod * indRand * plumeMod * emulDamp;
+            pVx[i] += (-gDirX * buoyAcc + perpX * lateralFlow) * subDt;
+            pVy[i] += (-gDirY * buoyAcc + perpY * lateralFlow) * subDt;
+
+            // 乳化で漂っている間の穏やかな微乱流（水中に懸濁している感じを出す）
+            if (heat > 0.15) {
+              const susp = heat * 75 * subDt;
+              pVx[i] += Math.cos(wavePhase * pFreq[i] * 1.9 + pPhase[i]) * susp;
+              pVy[i] += Math.sin(wavePhase * pFreq[i] * 1.7 - pPhase[i]) * susp;
+            }
+
+            // タッチ・マウスドラッグ撹拌（こすった場所を局所的に乳化させる）
+            if (pointer.active) {
+              const dx = pX[i] - pointer.x;
+              const dy = pY[i] - pointer.y;
+              const d2 = dx * dx + dy * dy;
+              const brushR = basePhysR * 6.0;
+              if (d2 < brushR * brushR) {
+                const f = 1 - Math.sqrt(d2) / brushR;
+                pVx[i] += pointer.vx * f * 0.32 * subDt * 60;
+                pVy[i] += pointer.vy * f * 0.32 * subDt * 60;
+                const pSpeed = Math.hypot(pointer.vx, pointer.vy);
+                if (pSpeed > 150) {
+                  const hJit = 0.7 + Math.random() * 0.6;
+                  pHeat[i] = clamp(pHeat[i] + subDt * f * 1.35 * hJit, 0, 1);
+                }
+              }
+            }
+
+            // 3. サイズ依存の粘性抵抗
+            const baseD = shaking ? 0.986 : clamp(0.977 - 0.015 * rNorm, 0.946, 0.980);
+            const dampI = Math.pow(baseD, subDt * 60);
+            const speed2 = pVx[i] * pVx[i] + pVy[i] * pVy[i];
+            const speed = Math.sqrt(speed2);
+            const quadDrag = 1 / (1 + speed * 0.00012 * subDt * 60);
+            const finalDamp = dampI * quadDrag;
+
+            pVx[i] *= finalDamp;
+            pVy[i] *= finalDamp;
+
+            if (!Number.isFinite(pVx[i]) || !Number.isFinite(pVy[i])) {
+              pVx[i] = 0;
+              pVy[i] = 0;
+            }
+
+            const v2 = pVx[i] * pVx[i] + pVy[i] * pVy[i];
+            if (v2 > maxV2) {
+              const inv = maxV / Math.sqrt(v2);
+              pVx[i] *= inv;
+              pVy[i] *= inv;
+            }
+
+            pX[i] += pVx[i] * subDt;
+            pY[i] += pVy[i] * subDt;
+
+            // 静置冷却（約7秒かけてゆっくり乳化解除・再分離、粒子ごとの個体差でまばらに戻る）
+            const slowT = clamp(1 - speed / 220, 0, 1);
+            const coolRate = (0.032 + 0.118 * slowT) * pCoolMult[i];
+            pHeat[i] = Math.max(0, pHeat[i] - coolRate * subDt);
+
+            // ひと回り大きい仮想枠で壁クランプ
+            const wallM = pR[i] * 0.72;
+            const minX = simMinX + wallM;
+            const maxX = simMaxX - wallM;
+            const minY = simMinY + wallM;
+            const maxY = simMaxY - wallM;
+
+            if (pX[i] < minX) {
+              pX[i] = minX;
+              if (pVx[i] < 0) pVx[i] *= -0.10;
+            } else if (pX[i] > maxX) {
+              pX[i] = maxX;
+              if (pVx[i] > 0) pVx[i] *= -0.10;
+            }
+            if (pY[i] < minY) {
+              pY[i] = minY;
+              if (pVy[i] < 0) pVy[i] *= -0.10;
+            } else if (pY[i] > maxY) {
+              pY[i] = maxY;
+              if (pVy[i] > 0) pVy[i] *= -0.10;
+            }
+
+            const gxIdx = clamp(((pX[i] - simMinX) * invCell) | 0, 0, gridCols - 1);
+            const gyIdx = clamp(((pY[i] - simMinY) * invCell) | 0, 0, gridRows - 1);
+            const cellId = gyIdx * gridCols + gxIdx;
+            const cnt = cellCounts[cellId];
+            if (cnt < MAX_PER_CELL) {
+              cellItems[cellId * MAX_PER_CELL + cnt] = i;
+              cellCounts[cellId] = cnt + 1;
+            }
+          }
+
+          // PBD位置ソルバー（油粒子のみ・3反復）
+          for (let iter = 0; iter < PBD_ITERS; iter++) {
+            const firstIter = iter === 0;
+            for (let cy = 0; cy < gridRows; cy++) {
+              for (let cx = 0; cx < gridCols; cx++) {
+                const cA = cy * gridCols + cx;
+                const cntA = cellCounts[cA];
+                if (cntA === 0) continue;
+                const baseA = cA * MAX_PER_CELL;
+
+                for (let ia = 0; ia < cntA; ia++) {
+                  const a = cellItems[baseA + ia];
+
+                  for (let ib = ia + 1; ib < cntA; ib++) {
+                    resolveOilPair(a, cellItems[baseA + ib], subDt, gDirX, gDirY, perpX, perpY, invertDepth, tearEase, xsph, minDistMult, firstIter);
+                  }
+
+                  if (cx + 1 < gridCols) {
+                    const cB = cy * gridCols + (cx + 1);
+                    const cntB = cellCounts[cB];
+                    const baseB = cB * MAX_PER_CELL;
+                    for (let ib = 0; ib < cntB; ib++) {
+                      resolveOilPair(a, cellItems[baseB + ib], subDt, gDirX, gDirY, perpX, perpY, invertDepth, tearEase, xsph, minDistMult, firstIter);
+                    }
+                  }
+
+                  if (cy + 1 < gridRows) {
+                    if (cx > 0) {
+                      const cB = (cy + 1) * gridCols + (cx - 1);
+                      const cntB = cellCounts[cB];
+                      const baseB = cB * MAX_PER_CELL;
+                      for (let ib = 0; ib < cntB; ib++) {
+                        resolveOilPair(a, cellItems[baseB + ib], subDt, gDirX, gDirY, perpX, perpY, invertDepth, tearEase, xsph, minDistMult, firstIter);
+                      }
+                    }
+                    const cDown = (cy + 1) * gridCols + cx;
+                    const cntDown = cellCounts[cDown];
+                    const baseDown = cDown * MAX_PER_CELL;
+                    for (let ib = 0; ib < cntDown; ib++) {
+                      resolveOilPair(a, cellItems[baseDown + ib], subDt, gDirX, gDirY, perpX, perpY, invertDepth, tearEase, xsph, minDistMult, firstIter);
+                    }
+                    if (cx + 1 < gridCols) {
+                      const cB = (cy + 1) * gridCols + (cx + 1);
+                      const cntB = cellCounts[cB];
+                      const baseB = cB * MAX_PER_CELL;
+                      for (let ib = 0; ib < cntB; ib++) {
+                        resolveOilPair(a, cellItems[baseB + ib], subDt, gDirX, gDirY, perpX, perpY, invertDepth, tearEase, xsph, minDistMult, firstIter);
+                      }
+                    }
+                  }
+                }
+              }
+            }
+
+            for (let i = 0; i < TOTAL_POOL; i++) {
+              if (!pActive[i]) continue;
+              const wallM = pR[i] * 0.72;
+              if (!Number.isFinite(pX[i]) || !Number.isFinite(pY[i])) {
+                pX[i] = cxMid;
+                pY[i] = cyMid;
+                pVx[i] = 0;
+                pVy[i] = 0;
+              }
+              const minX = simMinX + wallM;
+              const maxX = simMaxX - wallM;
+              const minY = simMinY + wallM;
+              const maxY = simMaxY - wallM;
+              if (pX[i] < minX) pX[i] = minX;
+              else if (pX[i] > maxX) pX[i] = maxX;
+              if (pY[i] < minY) pY[i] = minY;
+              else if (pY[i] > maxY) pY[i] = maxY;
+            }
+          }
+        }
+
+        // テーマカラーの滑らかな補間
+        const theme = THEMES[themeIdx];
+        const colorK = 1 - Math.exp(-dt * 4.5);
+        curWaterR += (theme.water[0] - curWaterR) * colorK;
+        curWaterG += (theme.water[1] - curWaterG) * colorK;
+        curWaterB += (theme.water[2] - curWaterB) * colorK;
+        curOilR += (theme.oil[0] - curOilR) * colorK;
+        curOilG += (theme.oil[1] - curOilG) * colorK;
+        curOilB += (theme.oil[2] - curOilB) * colorK;
+        curMixR += (theme.mixed[0] - curMixR) * colorK;
+        curMixG += (theme.mixed[1] - curMixG) * colorK;
+        curMixB += (theme.mixed[2] - curMixB) * colorK;
+      }
+
+      // 油スカラー場 + 局所乳化クラウド場を1パスで構築（静置時は乳化場をスキップしてゼロ負荷）
+      function buildScalarFields(hasEmul) {
+        mField.fill(0, 0, mFieldLen);
+        if (hasEmul) {
+          mEmulField.fill(0, 0, mFieldLen);
+        }
+
+        const invDx = 1 / mDx;
+        const invDy = 1 / mDy;
+        const maxIx = mCols + 1;
+        const maxIy = mRows + 1;
+        const eKrBase = Math.max(basePhysR * 2.55, mStep * 2.15);
+
+        for (let i = 0; i < TOTAL_POOL; i++) {
+          if (!pActive[i]) continue;
+          const px = pX[i];
+          const py = pY[i];
+          const pr = pR[i];
+          const heat = pHeat[i];
+
+          // 乳化時はメタボール半径をわずかに引き締め、細かい乳化滴が独立して漂う見た目を再現
+          const krMult = 2.40 - heat * 0.48;
+          const minKr = mStep * (1.50 - heat * 0.28);
+          const rScaled = pr * krMult;
+          const kr = rScaled > minKr ? rScaled : minKr;
+          const kr2 = kr * kr;
+          const invKr2 = 1 / kr2;
+
+          let ix0 = Math.floor((px - simMinX - kr) * invDx) + 1;
+          let ix1 = Math.ceil((px - simMinX + kr) * invDx) + 1;
+          let iy0 = Math.floor((py - simMinY - kr) * invDy) + 1;
+          let iy1 = Math.ceil((py - simMinY + kr) * invDy) + 1;
+          if (ix0 < 1) ix0 = 1;
+          if (ix1 > maxIx) ix1 = maxIx;
+          if (iy0 < 1) iy0 = 1;
+          if (iy1 > maxIy) iy1 = maxIy;
+
+          for (let iy = iy0; iy <= iy1; iy++) {
+            const dy = (simMinY + (iy - 1) * mDy) - py;
+            const dy2 = dy * dy;
+            const rowOff = iy * mNx;
+            for (let ix = ix0; ix <= ix1; ix++) {
+              const dx = (simMinX + (ix - 1) * mDx) - px;
+              const d2 = dx * dx + dy2;
+              if (d2 < kr2) {
+                const t = 1 - d2 * invKr2;
+                mField[rowOff + ix] += t * t * t;
+              }
+            }
+          }
+
+          // 乳化熱が高い粒子の周囲に「水と油が混ざった乳化クラウド」を集計
+          if (hasEmul && heat > 0.08) {
+            const eWeight = (heat - 0.08) / 0.92;
+            const eKr = pr * 2.95 > eKrBase ? pr * 2.95 : eKrBase;
+            const eKr2 = eKr * eKr;
+            const invEKr2 = 1 / eKr2;
+
+            let eix0 = Math.floor((px - simMinX - eKr) * invDx) + 1;
+            let eix1 = Math.ceil((px - simMinX + eKr) * invDx) + 1;
+            let eiy0 = Math.floor((py - simMinY - eKr) * invDy) + 1;
+            let eiy1 = Math.ceil((py - simMinY + eKr) * invDy) + 1;
+            if (eix0 < 1) eix0 = 1;
+            if (eix1 > maxIx) eix1 = maxIx;
+            if (eiy0 < 1) eiy0 = 1;
+            if (eiy1 > maxIy) eiy1 = maxIy;
+
+            for (let iy = eiy0; iy <= eiy1; iy++) {
+              const dy = (simMinY + (iy - 1) * mDy) - py;
+              const dy2 = dy * dy;
+              const rowOff = iy * mNx;
+              for (let ix = eix0; ix <= eix1; ix++) {
+                const dx = (simMinX + (ix - 1) * mDx) - px;
+                const d2 = dx * dx + dy2;
+                if (d2 < eKr2) {
+                  const t = 1 - d2 * invEKr2;
+                  mEmulField[rowOff + ix] += eWeight * t * t;
+                }
+              }
+            }
+          }
+        }
+
+        // 仮想枠の外周で穏やかに鏡像補完し、表示枠 [0, W] x [0, H] の端を完全に油で覆う
+        const nx = mNx;
+        const top1 = nx;
+        const top2 = nx * 2;
+        const bot1 = maxIy * nx;
+        const bot2 = (maxIy - 1) * nx;
+
+        for (let ix = 1; ix <= maxIx; ix++) {
+          mField[top1 + ix] += mField[top2 + ix] * 0.45;
+          mField[bot1 + ix] += mField[bot2 + ix] * 0.45;
+        }
+        for (let iy = 1; iy <= maxIy; iy++) {
+          const row = iy * nx;
+          mField[row + 1] += mField[row + 2] * 0.45;
+          mField[row + maxIx] += mField[row + maxIx - 1] * 0.45;
+        }
+
+        // 外周ゴースト層は 0 にしてすべてのループを仮想枠の1マス外で確実に閉じる
+        const lastRow = (mNy - 1) * nx;
+        for (let ix = 0; ix < nx; ix++) {
+          mField[ix] = 0;
+          mField[lastRow + ix] = 0;
+          if (hasEmul) {
+            mEmulField[ix] = 0;
+            mEmulField[lastRow + ix] = 0;
+          }
+        }
+        for (let iy = 1; iy < mNy - 1; iy++) {
+          const row = iy * nx;
+          mField[row] = 0;
+          mField[row + nx - 1] = 0;
+          if (hasEmul) {
+            mEmulField[row] = 0;
+            mEmulField[row + nx - 1] = 0;
+          }
+        }
+      }
+
+      function interpZero(a, b) {
+        const d = a - b;
+        if (d > -1e-8 && d < 1e-8) return 0.5;
+        const t = a / d;
+        return t < 0.02 ? 0.02 : (t > 0.98 ? 0.98 : t);
+      }
+
+      function computeEdgeId(cx, cy, localE, v0, v1, v2, v3, horizCount) {
+        if (localE === 0) {
+          const eid = cy * mNx + cx;
+          mEdgeX[eid] = simMinX + (cx - 1 + interpZero(v0, v1)) * mDx;
+          mEdgeY[eid] = simMinY + (cy - 1) * mDy;
+          return eid;
+        }
+        if (localE === 1) {
+          const eid = horizCount + cy * mNx + (cx + 1);
+          mEdgeX[eid] = simMinX + cx * mDx;
+          mEdgeY[eid] = simMinY + (cy - 1 + interpZero(v1, v2)) * mDy;
+          return eid;
+        }
+        if (localE === 2) {
+          const eid = (cy + 1) * mNx + cx;
+          mEdgeX[eid] = simMinX + (cx - 1 + interpZero(v3, v2)) * mDx;
+          mEdgeY[eid] = simMinY + cy * mDy;
+          return eid;
+        }
+        const eid = horizCount + cy * mNx + cx;
+        mEdgeX[eid] = simMinX + (cx - 1) * mDx;
+        mEdgeY[eid] = simMinY + (cy - 1 + interpZero(v0, v3)) * mDy;
+        return eid;
+      }
+
+      // ゼロGC Marching Squares + 中点二次ベジェ曲線で任意スカラー場の滑らかパスを構築
+      function buildPathFromField(targetCtx, fieldArr, isoLevel) {
+        const nx = mNx;
+        const ny = mNy;
+        const horizCount = mFieldLen;
+        mEdgeNext.fill(-1, 0, mEdgeCount);
+        let activeEdgeCount = 0;
+
+        for (let cy = 0; cy < ny - 1; cy++) {
+          const r0 = cy * nx;
+          const r1 = r0 + nx;
+          for (let cx = 0; cx < nx - 1; cx++) {
+            const v0 = fieldArr[r0 + cx] - isoLevel;
+            const v1 = fieldArr[r0 + cx + 1] - isoLevel;
+            const v2 = fieldArr[r1 + cx + 1] - isoLevel;
+            const v3 = fieldArr[r1 + cx] - isoLevel;
+
+            const mask = (v0 > 0 ? 1 : 0) | (v1 > 0 ? 2 : 0) | (v2 > 0 ? 4 : 0) | (v3 > 0 ? 8 : 0);
+            if (mask === 0 || mask === 15) continue;
+
+            if (mask === 5) {
+              if (v0 + v1 + v2 + v3 > 0) {
+                const f1 = computeEdgeId(cx, cy, 0, v0, v1, v2, v3, horizCount);
+                const t1 = computeEdgeId(cx, cy, 1, v0, v1, v2, v3, horizCount);
+                mEdgeNext[f1] = t1;
+                mActiveEdges[activeEdgeCount++] = f1;
+                const f2 = computeEdgeId(cx, cy, 2, v0, v1, v2, v3, horizCount);
+                const t2 = computeEdgeId(cx, cy, 3, v0, v1, v2, v3, horizCount);
+                mEdgeNext[f2] = t2;
+                mActiveEdges[activeEdgeCount++] = f2;
+              } else {
+                const f1 = computeEdgeId(cx, cy, 0, v0, v1, v2, v3, horizCount);
+                const t1 = computeEdgeId(cx, cy, 3, v0, v1, v2, v3, horizCount);
+                mEdgeNext[f1] = t1;
+                mActiveEdges[activeEdgeCount++] = f1;
+                const f2 = computeEdgeId(cx, cy, 2, v0, v1, v2, v3, horizCount);
+                const t2 = computeEdgeId(cx, cy, 1, v0, v1, v2, v3, horizCount);
+                mEdgeNext[f2] = t2;
+                mActiveEdges[activeEdgeCount++] = f2;
+              }
+            } else if (mask === 10) {
+              if (v0 + v1 + v2 + v3 > 0) {
+                const f1 = computeEdgeId(cx, cy, 3, v0, v1, v2, v3, horizCount);
+                const t1 = computeEdgeId(cx, cy, 0, v0, v1, v2, v3, horizCount);
+                mEdgeNext[f1] = t1;
+                mActiveEdges[activeEdgeCount++] = f1;
+                const f2 = computeEdgeId(cx, cy, 1, v0, v1, v2, v3, horizCount);
+                const t2 = computeEdgeId(cx, cy, 2, v0, v1, v2, v3, horizCount);
+                mEdgeNext[f2] = t2;
+                mActiveEdges[activeEdgeCount++] = f2;
+              } else {
+                const f1 = computeEdgeId(cx, cy, 1, v0, v1, v2, v3, horizCount);
+                const t1 = computeEdgeId(cx, cy, 0, v0, v1, v2, v3, horizCount);
+                mEdgeNext[f1] = t1;
+                mActiveEdges[activeEdgeCount++] = f1;
+                const f2 = computeEdgeId(cx, cy, 3, v0, v1, v2, v3, horizCount);
+                const t2 = computeEdgeId(cx, cy, 2, v0, v1, v2, v3, horizCount);
+                mEdgeNext[f2] = t2;
+                mActiveEdges[activeEdgeCount++] = f2;
+              }
+            } else {
+              let eFrom = 0;
+              let eTo = 0;
+              switch (mask) {
+                case 1:  eFrom = 0; eTo = 3; break;
+                case 2:  eFrom = 1; eTo = 0; break;
+                case 3:  eFrom = 1; eTo = 3; break;
+                case 4:  eFrom = 2; eTo = 1; break;
+                case 6:  eFrom = 2; eTo = 0; break;
+                case 7:  eFrom = 2; eTo = 3; break;
+                case 8:  eFrom = 3; eTo = 2; break;
+                case 9:  eFrom = 0; eTo = 2; break;
+                case 11: eFrom = 1; eTo = 2; break;
+                case 12: eFrom = 3; eTo = 1; break;
+                case 13: eFrom = 0; eTo = 1; break;
+                case 14: eFrom = 3; eTo = 0; break;
+              }
+              const fId = computeEdgeId(cx, cy, eFrom, v0, v1, v2, v3, horizCount);
+              const tId = computeEdgeId(cx, cy, eTo, v0, v1, v2, v3, horizCount);
+              mEdgeNext[fId] = tId;
+              mActiveEdges[activeEdgeCount++] = fId;
+            }
+          }
+        }
+
+        targetCtx.beginPath();
+        let loopCount = 0;
+
+        for (let a = 0; a < activeEdgeCount; a++) {
+          const start = mActiveEdges[a];
+          if (mEdgeNext[start] === -1) continue;
+
+          let len = 0;
+          let cur = start;
+          while (cur !== -1 && len < mLoopCap) {
+            mLoopX[len] = mEdgeX[cur];
+            mLoopY[len] = mEdgeY[cur];
+            len++;
+            const nxt = mEdgeNext[cur];
+            mEdgeNext[cur] = -1;
+            cur = nxt;
+            if (cur === start) break;
+          }
+          if (len < 3) continue;
+
+          let pxArr = mLoopX;
+          let pyArr = mLoopY;
+
+          if (len >= 14) {
+            for (let k = 0; k < len; k++) {
+              const cx = mLoopX[k];
+              const cy = mLoopY[k];
+              if (cx > simMinX + 0.5 && cx < simMaxX - 0.5 && cy > simMinY + 0.5 && cy < simMaxY - 0.5) {
+                const pk = k === 0 ? len - 1 : k - 1;
+                const nk = k + 1 < len ? k + 1 : 0;
+                mSmoothX[k] = mLoopX[pk] * 0.22 + cx * 0.56 + mLoopX[nk] * 0.22;
+                mSmoothY[k] = mLoopY[pk] * 0.22 + cy * 0.56 + mLoopY[nk] * 0.22;
+              } else {
+                mSmoothX[k] = cx;
+                mSmoothY[k] = cy;
+              }
+            }
+            pxArr = mSmoothX;
+            pyArr = mSmoothY;
+          }
+
+          const last = len - 1;
+          targetCtx.moveTo((pxArr[last] + pxArr[0]) * 0.5, (pyArr[last] + pyArr[0]) * 0.5);
+          for (let k = 0; k < len; k++) {
+            const nk = k + 1 < len ? k + 1 : 0;
+            targetCtx.quadraticCurveTo(
+              pxArr[k],
+              pyArr[k],
+              (pxArr[k] + pxArr[nk]) * 0.5,
+              (pyArr[k] + pyArr[nk]) * 0.5
+            );
+          }
+          targetCtx.closePath();
+          loopCount++;
+        }
+
+        return loopCount;
+      }
+
+      // メタボールOFF時用: 各粒子の乳化度に応じた色で油粒子を描画
+      function drawOilCircles(targetCtx) {
+        const twoPi = Math.PI * 2;
+        for (let i = 0; i < TOTAL_POOL; i++) {
+          if (!pActive[i]) continue;
+          const t = clamp(pHeat[i] * 0.72, 0, 0.65);
+          const r = (curOilR + (curMixR - curOilR) * t) | 0;
+          const g = (curOilG + (curMixG - curOilG) * t) | 0;
+          const b = (curOilB + (curMixB - curOilB) * t) | 0;
+          targetCtx.fillStyle = `rgb(${r},${g},${b})`;
+          targetCtx.beginPath();
+          targetCtx.arc(pX[i], pY[i], pR[i], 0, twoPi);
+          targetCtx.fill();
+        }
+      }
+
+      // 油メタボール本体 + 乳化部分のみの局所ティント描画
+      function drawOilWithLocalEmul(targetCtx, oilStyle, mixStyle, hasEmul) {
+        if (buildPathFromField(targetCtx, mField, ISO_LEVEL) <= 0) return false;
+        targetCtx.fillStyle = oilStyle;
+        targetCtx.fill();
+
+        // 乳化している部分だけ油の輪郭内を中間色へ寄せる（静かな部分は鮮やかな油色のまま）
+        if (hasEmul && frameMaxHeat > 0.12) {
+          const coreAlpha = clamp((frameMaxHeat - 0.12) * 0.78, 0, 0.54);
+          if (coreAlpha > 0.02) {
+            targetCtx.save();
+            targetCtx.clip();
+            if (buildPathFromField(targetCtx, mEmulField, EMUL_CORE_ISO) > 0) {
+              targetCtx.fillStyle = mixStyle;
+              targetCtx.globalAlpha = coreAlpha;
+              targetCtx.fill();
+            }
+            targetCtx.restore();
+          }
+        }
+        return true;
+      }
+
+      let hudTick = 0;
+
+      function render(dt) {
+        if (!initialized || W < 100 || H < 100) return;
+        if (frameCanvas.width !== W || frameCanvas.height !== H) return;
+
+        const waterStyle = `rgb(${curWaterR | 0},${curWaterG | 0},${curWaterB | 0})`;
+        const oilStyle = `rgb(${curOilR | 0},${curOilG | 0},${curOilB | 0})`;
+        const mixStyle = `rgb(${curMixR | 0},${curMixG | 0},${curMixB | 0})`;
+        const hasEmul = frameMaxHeat > 0.08;
+
+        // 1. ベースを全面「水の色」で塗りつぶし（黒い隙間は構造上発生しない）
+        frameCtx.globalCompositeOperation = 'source-over';
+        frameCtx.globalAlpha = 1.0;
+        frameCtx.fillStyle = waterStyle;
+        frameCtx.fillRect(0, 0, W, H);
+
+        // 2. 乳化クラウド（水中） + 油レイヤーの描画
+        if (metaballEnabled) {
+          buildScalarFields(hasEmul);
+
+          // 乳化中: 撹拌された周囲の水がふわっと中間色に濁るフラットな乳化クラウドを描画
+          if (hasEmul) {
+            const mistAlpha = clamp((frameMaxHeat - 0.08) * 0.62, 0, 0.46);
+            if (mistAlpha > 0.015 && buildPathFromField(frameCtx, mEmulField, EMUL_MIST_ISO) > 0) {
+              frameCtx.fillStyle = mixStyle;
+              frameCtx.globalAlpha = mistAlpha;
+              frameCtx.fill();
+              frameCtx.globalAlpha = 1.0;
+            }
+          }
+
+          if (transparentOil) {
+            oilCtx.clearRect(0, 0, W, H);
+            oilCtx.globalAlpha = 1.0;
+            if (drawOilWithLocalEmul(oilCtx, oilStyle, mixStyle, hasEmul)) {
+              frameCtx.globalAlpha = 0.68;
+              frameCtx.drawImage(oilCanvas, 0, 0);
+              frameCtx.globalAlpha = 1.0;
+            }
+          } else {
+            drawOilWithLocalEmul(frameCtx, oilStyle, mixStyle, hasEmul);
+          }
+        } else {
+          if (transparentOil) {
+            oilCtx.clearRect(0, 0, W, H);
+            drawOilCircles(oilCtx);
+            frameCtx.globalAlpha = 0.65;
+            frameCtx.drawImage(oilCanvas, 0, 0);
+            frameCtx.globalAlpha = 1.0;
+          } else {
+            drawOilCircles(frameCtx);
+          }
+        }
+
+        // 3. メインCanvasへ転送（デフォルトはブラーOFFのシャープ描画）
+        ctx.globalCompositeOperation = 'source-over';
+        if (!blurEnabled || solidResetNeeded) {
+          ctx.globalAlpha = 1.0;
+          ctx.drawImage(frameCanvas, 0, 0);
+          solidResetNeeded = false;
+        } else {
+          const blend = 1 - Math.pow(1 - 0.25, dt * 60);
+          ctx.globalAlpha = clamp(blend, 0.08, 0.72);
+          ctx.drawImage(frameCanvas, 0, 0);
+          ctx.globalAlpha = 1.0;
+        }
+
+        // 4. HUD更新（製品用フェード / デバッグ用重力インジケータ）
+        updateProdHud(dt);
+        if (DEBUG_MODE) {
+          hudTick++;
+          if (hudTick % 6 === 0) {
+            const deg = (Math.atan2(effGDirY, effGDirX) * 180 / Math.PI) - 90;
+            gArrowEl.style.transform = `rotate(${deg.toFixed(0)}deg)`;
+          }
+        }
+      }
+
+      let lastTime = performance.now();
+
+      function loop(now) {
+        requestAnimationFrame(loop);
+        try {
+          if (!initialized || W < 100 || H < 100) {
+            handleResize();
+          }
+          const dt = Math.min(0.033, Math.max(0.001, (now - lastTime) / 1000));
+          lastTime = now;
+
+          stepPhysics(dt);
+          render(dt);
+        } catch (err) {
+          console.error(err);
+        }
+      }
+
+      handleResize();
+      try {
+        render(1 / 60);
+      } catch (err) {
+        console.error(err);
+      }
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
