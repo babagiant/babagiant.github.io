@@ -20,7 +20,7 @@ CCircleObj[] obj;
 int[] drawIndices;
 int num_obj = 512;
 boolean is_mobile = window.innerWidth <= 640;
-int size_x = is_mobile ? window.innerWidth + 240 : window.innerWidth;
+int size_x = is_mobile ? window.innerWidth + 240 : document.documentElement.clientWidth;
 int size_y = window.innerHeight;
 int size_x_half = size_x / 2;
 int size_y_half = size_y / 2;
@@ -137,6 +137,7 @@ class CCircleObj {
 		&nbsp;&nbsp;┗<a href="./snowxsnow_large.html" title="snowxsnow_20251201">snowxsnow(processing.js)</a><br>
 		&nbsp;&nbsp;&nbsp;&nbsp;┗<a href="./snowxsnow.html" title="snowxsnow_tiny_20120123">snowxsnow_tiny(processing.js)</a><br>
 		&nbsp;&nbsp;┗<a href="./laval.html" title="laval_20201109">laval(processing.js)</a><br>
+		&nbsp;&nbsp;┗<a href="./shaker.html" title="shaker_20261210">shaker(js)</a><br>
 		&nbsp;&nbsp;┗<a href="./pets.html" title="pets_20251203">pets(processing.js)</a><br>
 		&nbsp;&nbsp;┗<a href="./mariop.html" title="mariop_20251203">mariop(processing.js)</a><br>
 		&nbsp;&nbsp;┗<a href="./koma/index.html" title="koma">koma(processing.js)</a><br>
