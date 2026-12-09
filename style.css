@@ -8,8 +8,9 @@ body {
   font-family: Verdana, Arial, Helvetica, sans-serif;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-}
-a 			{ color: #201010; text-decoration: none; }
+  overflow-x: hidden;
+} 
+a   			{ color: #201010; text-decoration: none; }
 a:link		{ color: white; text-decoration: none; }
 a:visited	{ color: white; text-decoration: none; }
 a:active	{ color: #80f0f0; background-color: #ffe0e0; text-decoration: none; text-shadow: 2px 2px 4px rgba(192,64,64,0.9); }
@@ -83,7 +84,7 @@ img {
     height: 96px;
 }
 #canvas {
-    position: absolute;
+    position: fixed;
     top: 0;
     left: 0;
     z-index: 1;
@@ -98,9 +99,9 @@ img {
     position: absolute;
     top: 96px;
     left: 72px;
-    bottom: 8px;
     right: 8px;
     width: 640px;
+    padding-bottom: 48px;
     z-index: 2;
     color: white;
     line-height: 1.3;
