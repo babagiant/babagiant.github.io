@@ -136,10 +136,18 @@
       bottom: max(24px, calc(env(safe-area-inset-bottom) + 14px));
       z-index: 25;
       display: flex;
-      align-items: center;
+      align-items: flex-end;
       justify-content: space-between;
       pointer-events: none;
       opacity: 0;
+    }
+
+    .prod-left-col {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+      pointer-events: none;
     }
 
     .prod-btn {
@@ -219,7 +227,10 @@
 
     <!-- 製品用HUD（タップでフェードイン・5秒無操作でフェードアウト） -->
     <div id="hud-prod" class="hud-prod">
-      <button id="btn-prod-sensor" type="button" class="prod-btn prod-sensor" aria-pressed="false">SENSOR</button>
+      <div class="prod-left-col">
+        <button id="btn-prod-fast" type="button" class="prod-btn prod-sensor" aria-pressed="false">FAST</button>
+        <button id="btn-prod-sensor" type="button" class="prod-btn prod-sensor" aria-pressed="false">SENSOR</button>
+      </div>
       <button id="btn-prod-theme" type="button" class="prod-btn prod-theme" aria-label="Change color theme">
         <span id="theme-half-oil" class="theme-half"></span>
         <span id="theme-half-water" class="theme-half"></span>
@@ -267,6 +278,7 @@
       const btnTheme = document.getElementById('btn-theme');
 
       const hudProd = document.getElementById('hud-prod');
+      const btnProdFast = document.getElementById('btn-prod-fast');
       const btnProdSensor = document.getElementById('btn-prod-sensor');
       const btnProdTheme = document.getElementById('btn-prod-theme');
       const themeHalfOil = document.getElementById('theme-half-oil');
@@ -435,6 +447,7 @@
       let metaballEnabled = true;  // 初期値 ON（OFFで粒子円表示）
       let blurEnabled = false;     // 初期値 OFF
       let transparentOil = false;  // 初期値 OFF
+      let fastBuoyancy = false;    // FASTボタン（ONで油の浮力にバイアスをかける）
       let uiVisible = true;        // デバッグHUD内の表示切替
       let wavePhase = 0.7;         // 個別揺らぎ・シェイク用位相
       let plumePhase = 1.6;        // 反転プルーム用位相（反転中はほぼ固定して山と谷を維持）
@@ -924,6 +937,14 @@
       enableSensors(false, true);
 
       // 製品用HUDボタン操作
+      btnProdFast.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showProdHud();
+        fastBuoyancy = !fastBuoyancy;
+        btnProdFast.classList.toggle('on', fastBuoyancy);
+        btnProdFast.setAttribute('aria-pressed', fastBuoyancy ? 'true' : 'false');
+      });
+
       btnProdSensor.addEventListener('click', (e) => {
         e.stopPropagation();
         showProdHud();
@@ -1367,7 +1388,8 @@
               lateralFlow = (gatherU * 155 + wander * 92) * invertDepth * riseZone * emulDamp;
             }
 
-            const buoyAcc = 335 * gMag * sizeBuoy * clusterMod * indRand * plumeMod * emulDamp;
+            const fastBuoyBias = fastBuoyancy ? 2.4 : 1.0;
+            const buoyAcc = 335 * fastBuoyBias * gMag * sizeBuoy * clusterMod * indRand * plumeMod * emulDamp;
             pVx[i] += (-gDirX * buoyAcc + perpX * lateralFlow) * subDt;
             pVy[i] += (-gDirY * buoyAcc + perpY * lateralFlow) * subDt;
 

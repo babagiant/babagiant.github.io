@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 	<head>
 		<meta http-equiv="content-type" content="text/html; charset=utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>koma : Built with Processing and Processing.js</title>
 		<link rel="icon"  type="image/x-icon" href="data:image/x-icon;base64,AAABAAEAEBAQAAEABAAoAQAAFgAAACgAAAAQAAAAIAAAAAEABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAQAAVzABAEAjBQAaDwYAWjUGAGE6CQBrQQ0ATS8PAFhAJwBUQC8AbFI6AHVXPACBZk4A4NrWAPb19QAAAAAAAMmZmZmZmgAJIwAAAAAAcMIjPjA+PjAKpxIuMDMzMAm0Ii4zMzMACaIiLt3dMAAJtyIuIzPQAAm0Un5yM+IzKLRkfncy4iIotRF+dyLkIiq0QX53F+EiGrQUTkd34iIatEVu7u5iIVrBVVRBRFRVbAtGZGZla2uwAMu7u7u8vADAAwAAgAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIABAADAAwAA" />
 		<meta name="Generator" content="Processing" />
@@ -42,6 +43,30 @@
 		border-right: 1px solid #333; border-bottom: 1px solid #333;
 		background-color: #3d3d3d;
 	}
+	#koma {
+		cursor: crosshair;
+	}
+	@media screen and (max-width: 560px) {
+		body {
+			margin: 0;
+			font-size: 13px;
+			-webkit-text-size-adjust: 100%;
+			text-size-adjust: 100%;
+		}
+		#content {
+			width: auto;
+			min-width: 0;
+			margin: 8px;
+			padding: 12px;
+			box-sizing: border-box;
+		}
+		#koma {
+			width: 100%;
+			height: auto;
+			aspect-ratio: 1 / 1;
+			touch-action: none;
+		}
+	}
 		</style>
 		<!--[if lt IE 9]>
 			<script type="text/javascript">alert("Your browser does not support the canvas tag.");</script>
@@ -77,36 +102,122 @@ function getProcessingSketchId () { return 'koma'; }
 			preload: true,
 		    formats: [ "mp3" ]
 		});
+		var isMobileDevice = (function() {
+			var winShort = Math.min(window.innerWidth || 9999, window.innerHeight || 9999);
+			var scrShort = (window.screen && window.screen.width && window.screen.height)
+				? Math.min(window.screen.width, window.screen.height)
+				: winShort;
+			var shortSide = Math.min(winShort, scrShort);
+			var hasCoarse = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
+			return hasCoarse && shortSide <= 600;
+		})();
+		var touchBound = false;
+		function bindMobileTouch(pjs) {
+			if (!isMobileDevice || touchBound) return;
+			var canvas = document.getElementById("koma");
+			if (!canvas) return;
+			touchBound = true;
+			pjs.touchStart = function() {};
+			pjs.touchMove = function() {};
+			pjs.touchEnd = function() {};
+			pjs.touchCancel = function() {};
+
+			var touchStartTime = 0;
+			var touchStartX = 0;
+			var touchStartY = 0;
+			var touchMoved = false;
+			var activeTouchId = null;
+
+			function toCanvasPos(touch) {
+				var rect = canvas.getBoundingClientRect();
+				var scaleX = rect.width > 0 ? (480 / rect.width) : 1;
+				var scaleY = rect.height > 0 ? (480 / rect.height) : 1;
+				return {
+					x: (touch.clientX - rect.left) * scaleX,
+					y: (touch.clientY - rect.top) * scaleY
+				};
+			}
+
+			canvas.addEventListener("touchstart", function(e) {
+				if (!e.touches || e.touches.length === 0) return;
+				e.preventDefault();
+				var t = e.changedTouches ? e.changedTouches[0] : e.touches[0];
+				activeTouchId = t.identifier;
+				var pt = toCanvasPos(t);
+				touchStartTime = Date.now();
+				touchStartX = pt.x;
+				touchStartY = pt.y;
+				touchMoved = false;
+				if (pjs.onTouchStart) pjs.onTouchStart(pt.x, pt.y);
+			}, { passive: false });
+
+			canvas.addEventListener("touchmove", function(e) {
+				if (!e.touches || e.touches.length === 0) return;
+				e.preventDefault();
+				var t = e.touches[0];
+				for (var i = 0; i < e.touches.length; i++) {
+					if (e.touches[i].identifier === activeTouchId) {
+						t = e.touches[i];
+						break;
+					}
+				}
+				var pt = toCanvasPos(t);
+				var dx = pt.x - touchStartX;
+				var dy = pt.y - touchStartY;
+				if (dx * dx + dy * dy > 14 * 14) {
+					touchMoved = true;
+				}
+				if (pjs.onTouchMove) pjs.onTouchMove(pt.x, pt.y);
+			}, { passive: false });
+
+			function finishTouch(e, cancelled) {
+				e.preventDefault();
+				if (e.touches && e.touches.length > 0) return;
+				var elapsed = Date.now() - touchStartTime;
+				var isQuickTap = !cancelled && !touchMoved && elapsed <= 260;
+				activeTouchId = null;
+				if (pjs.onTouchEnd) pjs.onTouchEnd(isQuickTap);
+			}
+
+			canvas.addEventListener("touchend", function(e) { finishTouch(e, false); }, { passive: false });
+			canvas.addEventListener("touchcancel", function(e) { finishTouch(e, true); }, { passive: false });
+		}
 		var bound = false;
 		function bindJavascript() {
 			var pjs = Processing.getInstanceById("koma");
 			if(pjs != null) {
 				pjs.bindJavascript(this);
+				if (pjs.setMobileMode) pjs.setMobileMode(isMobileDevice);
+				bindMobileTouch(pjs);
 				bound = true;
 			}
 			if(!bound) setTimeout(bindJavascript, 250);
 		}
 		bindJavascript();
 		function sePlayFalling() {
-			se_jump.fadeOut(20);
-			bgm.fadeOut(20);
-			se_falling.play();
+			try {
+				se_jump.fadeOut(20);
+				bgm.fadeOut(20);
+				se_falling.play();
+			} catch (e) {}
 		}
 		function sePlayGameover() {
-			se_go.play();
+			try { se_go.play(); } catch (e) {}
 		}
 		function sePlayStart() {
-			se_start.play();
+			try { se_start.play(); } catch (e) {}
 		}
 		function sePlayJump() {
-			se_jump.setVolume(60).stop().play();
+			try { se_jump.setVolume(60).stop().play(); } catch (e) {}
 		}
 		function sePlayLanding() {
-			se_jump.fadeOut(20);
-			se_landing.stop().play();
+			try {
+				se_jump.fadeOut(20);
+				se_landing.stop().play();
+			} catch (e) {}
 		}
 		function bgmPlay() {
-			bgm.stop().loop().setVolume(80).play();
+			try { bgm.stop().loop().setVolume(80).play(); } catch (e) {}
 		}
 		</script>
 	</head>
@@ -115,7 +226,7 @@ function getProcessingSketchId () { return 'koma'; }
 		<div id="content">
 			<div>
 				<canvas id="koma" data-processing-sources="koma.pde" 
-						width="480" height="480" style="cursor: crosshair">
+						width="480" height="480">
 					<p>Your browser does not support the canvas tag.</p>
 					<!-- Note: you can put any alternative content here. -->
 				</canvas>
@@ -124,22 +235,6 @@ function getProcessingSketchId () { return 'koma'; }
 				</noscript>
 	    	</div>
 			<h1>koma</h1>
-			<p>
-			<ul>
-			<li>マウスポインタを独楽が追いかけていきます。</li>
-			<li>スクロールしている板の上から落ちるとゲームオーバーです。</li>
-			<li>マウス左クリックでジャンプします</li>
-			<li>ジャンプ中にも独楽を誘導できるので板の上に着地するようにしましょう。</li>
-			<li>ジャンプは連続で3段回まで行えます。</li>
-			<li>Internet Explorer, Google Chrome を推奨。</li>
-			</ul>
-			</p>
-    		<p id="description"></p>
-			<p id="sources">Source code: <a href="koma.pde">koma</a> </p>
-			<p>
-			Built with <a href="http://processing.org" title="Processing">Processing</a>
-			and <a href="http://processingjs.org" title="Processing.js">Processing.js</a>
-			</p>
 		</div>
 	</body>
 </html>
