@@ -456,13 +456,13 @@
       }
 
       function computeSimMetrics(w, h) {
-        // BASE_OIL=200 で最大粒子サイズを従来の約75%に抑えつつ、画面外マージン込みで表示面積の約40%を満たす半径を算出
+        // 画面外マージン込みで表示面積の約50%を満たす半径を算出
         const baseOrig = 0.595 * Math.sqrt((w * h) / 300) * Math.sqrt(120 / BASE_OIL);
-        const origOilArea = w * (h * 0.40);
+        const origOilArea = w * (h * 0.50);
         let r = baseOrig;
         for (let k = 0; k < 5; k++) {
           const p = r * 1.05;
-          const areaNeeded = (w + 2 * p) * (h * 0.40 + p);
+          const areaNeeded = (w + 2 * p) * (h * 0.50 + p);
           r = baseOrig * Math.sqrt(areaNeeded / origOilArea);
         }
         basePhysR = clamp(r, 5.5, Math.max(w, h) * 0.095);
