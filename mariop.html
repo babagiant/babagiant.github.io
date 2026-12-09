@@ -3,35 +3,223 @@
 <head>
 <meta http-equiv="content-language" content="ja">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>20251203</title>
 <link rel="stylesheet" href="style4.css" type="text/css">
+<style type="text/css">
+#canvas {
+	cursor: pointer;
+}
+html.mobile-mode,
+body.mobile-mode {
+	margin: 0;
+	padding: 0;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background-color: #141010;
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+body.mobile-mode .body {
+	position: fixed;
+	top: 0;
+	left: 0;
+	box-sizing: border-box;
+	padding: 8px 16px 6px 16px;
+	margin: 0;
+	text-align: center;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	transform-origin: 0 0;
+}
+body.mobile-mode #canvas {
+	display: block;
+	margin: 0 auto;
+	touch-action: none;
+}
+body.mobile-mode h2 {
+	margin-top: 4px;
+	font-size: 13px;
+	line-height: 1.2;
+}
+body.mobile-mode a {
+	display: inline-block;
+	margin-top: 1px;
+	padding: 2px 12px;
+	font-size: 14px;
+	line-height: 1.3;
+}
+</style>
 <script type="text/javascript" src="./js/processing.js"></script>
 <script type="text/javascript">
+var mariopAvailW = 860;
+var mariopAvailH = 568;
+var isMobileDevice = false;
+var isPortraitRotated = false;
+var pInstance = null;
+
+function detectMobile() {
+	var winShort = Math.min(window.innerWidth, window.innerHeight);
+	var scrShort = (window.screen && window.screen.width && window.screen.height)
+		? Math.min(window.screen.width, window.screen.height)
+		: winShort;
+	var shortSide = Math.min(winShort, scrShort);
+	var hasCoarse = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
+	return hasCoarse && shortSide <= 600;
+}
+
+if (detectMobile()) {
+	document.documentElement.classList.add('mobile-mode');
+}
+
+function computeAndApplyLayout() {
+	var bodyDiv = document.querySelector('.body');
+	if (isMobileDevice) {
+		document.documentElement.classList.add('mobile-mode');
+		document.body.classList.add('mobile-mode');
+		var vw = window.innerWidth;
+		var vh = window.innerHeight;
+		isPortraitRotated = vh > vw;
+		var stageW = isPortraitRotated ? vh : vw;
+		var stageH = isPortraitRotated ? vw : vh;
+
+		bodyDiv.style.width = stageW + 'px';
+		bodyDiv.style.height = stageH + 'px';
+		if (isPortraitRotated) {
+			bodyDiv.style.left = vw + 'px';
+			bodyDiv.style.top = '0px';
+			bodyDiv.style.transform = 'rotate(90deg)';
+		} else {
+			bodyDiv.style.left = '0px';
+			bodyDiv.style.top = '0px';
+			bodyDiv.style.transform = 'none';
+		}
+
+		var cw = Math.max(320, stageW - 32);
+		var ch = Math.max(190, stageH - 54);
+		return { w: cw, h: ch };
+	} else {
+		var clientW = document.documentElement.clientWidth || window.innerWidth;
+		return { w: Math.max(520, clientW - 64), h: 568 };
+	}
+}
+
 window.onload = function() {
 	var canvas = document.getElementsByTagName('canvas')[0];
+	isMobileDevice = detectMobile();
+	var dims = computeAndApplyLayout();
+	mariopAvailW = dims.w;
+	mariopAvailH = dims.h;
+
 	var codeElm = document.getElementById('p55code');
 	var code = codeElm.textContent || codeElm.innerText;
-	new Processing(canvas, code);
+	pInstance = new Processing(canvas, code);
+
+	if (isMobileDevice) {
+		pInstance.touchStart = function() {};
+		pInstance.touchMove = function() {};
+		pInstance.touchEnd = function() {};
+		pInstance.touchCancel = function() {};
+
+		function mapTouchToCanvas(touch) {
+			var rect = canvas.getBoundingClientRect();
+			if (isPortraitRotated) {
+				return {
+					x: touch.clientY - rect.top,
+					y: rect.right - touch.clientX
+				};
+			} else {
+				return {
+					x: touch.clientX - rect.left,
+					y: touch.clientY - rect.top
+				};
+			}
+		}
+
+		canvas.addEventListener('touchstart', function(e) {
+			if (!e.touches || e.touches.length === 0 || !pInstance) return;
+			e.preventDefault();
+			var pt = mapTouchToCanvas(e.touches[0]);
+			if (pInstance.onTouchDown) {
+				pInstance.onTouchDown(pt.x, pt.y);
+			}
+		}, { passive: false });
+
+		canvas.addEventListener('touchmove', function(e) {
+			if (!e.touches || e.touches.length === 0 || !pInstance) return;
+			e.preventDefault();
+			var pt = mapTouchToCanvas(e.touches[0]);
+			if (pInstance.onTouchMove) {
+				pInstance.onTouchMove(pt.x, pt.y);
+			}
+		}, { passive: false });
+
+		function handleTouchEnd(e) {
+			if (!pInstance) return;
+			if (!e.touches || e.touches.length === 0) {
+				if (pInstance.onTouchUp) {
+					pInstance.onTouchUp();
+				}
+			}
+		}
+		canvas.addEventListener('touchend', handleTouchEnd, { passive: false });
+		canvas.addEventListener('touchcancel', handleTouchEnd, { passive: false });
+
+		var resizeTimer = null;
+		function onMobileResize() {
+			var nextDims = computeAndApplyLayout();
+			if (pInstance && pInstance.resizeSketch) {
+				pInstance.resizeSketch(nextDims.w, nextDims.h);
+			}
+		}
+		window.addEventListener('resize', onMobileResize);
+		window.addEventListener('orientationchange', function() {
+			clearTimeout(resizeTimer);
+			resizeTimer = setTimeout(onMobileResize, 120);
+		});
+	}
 };
 </script>
 <script id="p55code" type="application/processing">
 boolean is_mouse_trg = false;
 boolean is_mouse_pressed_pre = false;
+boolean touch_active = false;
+boolean touch_just_pressed = false;
+boolean swapped_in_hold = false;
+boolean wait_release = false;
 
-static final int SCREEN_WIDTH		=	640;
-static final int SCREEN_HEIGHT		=	740;
 static final int GRID_WIDTH			=	16;
 static final int GRID_HEIGHT		=	16;
-static final int GRID_SIZE			=	32;
-static final int GRID_X1			=	(SCREEN_WIDTH - GRID_WIDTH * GRID_SIZE) / 2;
-static final int GRID_X2			=	GRID_X1 + GRID_WIDTH * GRID_SIZE;
-static final int GRID_Y1			=	192;
-static final int GRID_Y2			=	GRID_Y1 + GRID_HEIGHT * GRID_SIZE;
-static final int GRID_SIZE_SUB		=	9;
-static final int GRID_X1_SUB		=	(SCREEN_WIDTH - GRID_WIDTH * GRID_SIZE_SUB) / 2;
-static final int GRID_X2_SUB		=	GRID_X1_SUB + GRID_WIDTH * GRID_SIZE_SUB;
-static final int GRID_Y1_SUB		=	24;
-static final int GRID_Y2_SUB		=	GRID_Y1_SUB + GRID_HEIGHT * GRID_SIZE_SUB;
+
+int screen_w = 844;
+int screen_h = 568;
+int grid_size = 32;
+int grid_x1 = 296;
+int grid_x2 = 808;
+int grid_y1 = 28;
+int grid_y2 = 540;
+int grid_size_sub = 13;
+int grid_x1_sub = 42;
+int grid_x2_sub = 250;
+int grid_y1_sub = 76;
+int grid_y2_sub = 284;
+int left_cx = 146;
+int status_y = 48;
+int count_y = 320;
+int btn_x = 54;
+int btn_y = 352;
+int btn_w = 184;
+int btn_h = 42;
+int font_status_sz = 20;
+int font_count_sz = 22;
+int font_btn_sz = 15;
+
+PFont fontStatus;
+PFont fontCount;
+PFont fontBtn;
 
 final int[][] chara_data = { // GRID_WIDTH * GRID_HEIGHT
 	{0,0,0,0,0,0,0,0,0,0,0,0,0,2,2,2},
@@ -87,7 +275,7 @@ class CChip {
 		m_grid_x_org = gx;
 		m_grid_y_org = gy;
 		set_pos_by_grid(gx, gy);
-		m_curP = new PVector(144, 288);
+		m_curP = new PVector(grid_x1 + grid_size * 7.5, grid_y1 + grid_size * 7.5);
 		m_col_idx = col_idx;
 	}
 
@@ -101,28 +289,30 @@ class CChip {
 	{
 		float x = m_curP.x;
 		float y = m_curP.y;
-		fill(plt[m_col_idx]);
-		rect(x, y, GRID_SIZE-2, GRID_SIZE-2);
+		int gap = grid_size >= 16 ? 2 : 1;
 		stroke(0);
-		line(x+GRID_SIZE-1, y, x+GRID_SIZE-1, y+GRID_SIZE-1);
-		line(x, y+GRID_SIZE-1, x+GRID_SIZE-1, y+GRID_SIZE-1);
+		fill(plt[m_col_idx]);
+		rect(x, y, grid_size - gap, grid_size - gap);
+		line(x + grid_size - 1, y, x + grid_size - 1, y + grid_size - 1);
+		line(x, y + grid_size - 1, x + grid_size - 1, y + grid_size - 1);
 
 		fill(plt[(int)(grid_org[m_grid_x][m_grid_y] + (grid_org[m_grid_x][m_grid_y] == grid[m_grid_x][m_grid_y] ? 0 : 8))]);
-		rect(GRID_X1_SUB + GRID_SIZE_SUB * m_grid_x, GRID_Y1_SUB + GRID_SIZE_SUB * m_grid_y, GRID_SIZE_SUB-1, GRID_SIZE_SUB-1);
+		rect(grid_x1_sub + grid_size_sub * m_grid_x, grid_y1_sub + grid_size_sub * m_grid_y, grid_size_sub - 1, grid_size_sub - 1);
 	}
 
 	void draw_big()
 	{
-		final int wofs = 5;
+		int wofs = max(3, (int)(grid_size * 0.16));
+		int gap = grid_size >= 16 ? 2 : 1;
 		float x = m_curP.x;
 		float y = m_curP.y;
-		fill(plt[m_col_idx]);
-		rect(x-wofs, y-wofs, GRID_SIZE-2+wofs*2, GRID_SIZE-2+wofs*2);
 		stroke(0);
-		line(x+GRID_SIZE-1+wofs, y-wofs, x+GRID_SIZE-1+wofs, y+GRID_SIZE-1+wofs);
-		line(x-wofs, y+GRID_SIZE-1+wofs, x+GRID_SIZE-1+wofs, y+GRID_SIZE-1+wofs);
-		line(x-wofs, y-wofs, x+GRID_SIZE-1+wofs, y-wofs);
-		line(x-wofs, y-wofs, x-wofs, y+GRID_SIZE-1+wofs);
+		fill(plt[m_col_idx]);
+		rect(x - wofs, y - wofs, grid_size - gap + wofs * 2, grid_size - gap + wofs * 2);
+		line(x + grid_size - 1 + wofs, y - wofs, x + grid_size - 1 + wofs, y + grid_size - 1 + wofs);
+		line(x - wofs, y + grid_size - 1 + wofs, x + grid_size - 1 + wofs, y + grid_size - 1 + wofs);
+		line(x - wofs, y - wofs, x + grid_size - 1 + wofs, y - wofs);
+		line(x - wofs, y - wofs, x - wofs, y + grid_size - 1 + wofs);
 	}
 
 	void reset() { set_pos_by_grid(m_grid_x_org, m_grid_y_org); }
@@ -130,8 +320,15 @@ class CChip {
 	{
 		m_grid_x = gx;
 		m_grid_y = gy;
-		m_pt.x = GRID_X1 + GRID_SIZE * gx;
-		m_pt.y = GRID_Y1 + GRID_SIZE * gy;
+		m_pt.x = grid_x1 + grid_size * gx;
+		m_pt.y = grid_y1 + grid_size * gy;
+	}
+	void refresh_layout_pos()
+	{
+		m_pt.x = grid_x1 + grid_size * m_grid_x;
+		m_pt.y = grid_y1 + grid_size * m_grid_y;
+		m_curP.x = m_pt.x;
+		m_curP.y = m_pt.y;
 	}
 	int get_grid_x_org() { return m_grid_x_org; }
 	int get_grid_y_org() { return m_grid_y_org; }
@@ -158,15 +355,113 @@ int timer;
 float clear_percentage = 0.0;
 float gauge_percentage = 0.0;
 
+void updateLayoutMetrics(int availW, int availH)
+{
+	int pad_v = isMobileDevice ? 10 : 28;
+	int pad_h = isMobileDevice ? 16 : 36;
+	int gap_col = isMobileDevice ? 20 : 40;
+
+	int min_left_w = isMobileDevice ? 144 : 216;
+	int max_grid_by_h = (int)((availH - pad_v * 2) / GRID_HEIGHT);
+	int max_grid_by_w = (int)((availW - pad_h * 2 - min_left_w - gap_col) / GRID_WIDTH);
+	int max_cap = isMobileDevice ? 26 : 32;
+	grid_size = max(10, min(max_cap, min(max_grid_by_h, max_grid_by_w)));
+
+	grid_size_sub = max(5, (int)round(grid_size * 0.42));
+	int sub_px = grid_size_sub * GRID_WIDTH;
+	int main_px = grid_size * GRID_WIDTH;
+
+	int left_col_w = max(min_left_w, sub_px + 12);
+	screen_w = pad_h * 2 + left_col_w + gap_col + main_px;
+	screen_h = pad_v * 2 + main_px;
+
+	left_cx = pad_h + left_col_w / 2;
+
+	grid_x1 = pad_h + left_col_w + gap_col;
+	grid_y1 = pad_v;
+	grid_x2 = grid_x1 + main_px;
+	grid_y2 = grid_y1 + main_px;
+
+	font_status_sz = isMobileDevice ? max(13, min(16, (int)(grid_size * 0.82))) : 19;
+	font_count_sz  = isMobileDevice ? max(15, min(18, (int)(grid_size * 0.92))) : 22;
+	font_btn_sz    = isMobileDevice ? max(12, min(14, (int)(grid_size * 0.72))) : 15;
+
+	int status_h = font_status_sz + (isMobileDevice ? 8 : 14);
+	int count_gap = isMobileDevice ? 10 : 18;
+	int count_h = font_count_sz + 4;
+	int btn_gap = isMobileDevice ? 12 : 20;
+	btn_h = isMobileDevice ? max(30, font_btn_sz + 18) : 42;
+	btn_w = isMobileDevice ? max(132, min(left_col_w - 4, sub_px + 16)) : max(180, sub_px - 8);
+
+	int total_left_h = status_h + sub_px + count_gap + count_h + btn_gap + btn_h;
+	int left_top = grid_y1 + max(0, (main_px - total_left_h) / 2);
+
+	status_y = left_top + font_status_sz / 2;
+	grid_x1_sub = left_cx - sub_px / 2;
+	grid_y1_sub = left_top + status_h;
+	grid_x2_sub = grid_x1_sub + sub_px;
+	grid_y2_sub = grid_y1_sub + sub_px;
+
+	count_y = grid_y2_sub + count_gap + count_h / 2;
+	btn_x = left_cx - btn_w / 2;
+	btn_y = grid_y2_sub + count_gap + count_h + btn_gap;
+
+	fontStatus = createFont("monospace Bold", font_status_sz);
+	fontCount = createFont("monospace Bold", font_count_sz);
+	fontBtn = createFont("monospace Bold", font_btn_sz);
+}
+
+void resizeSketch(int availW, int availH)
+{
+	int prev_w = screen_w;
+	int prev_h = screen_h;
+	updateLayoutMetrics(availW, availH);
+	if(screen_w == prev_w && screen_h == prev_h) {
+		return;
+	}
+	size(screen_w, screen_h);
+	if(chip != null) {
+		for(int i = 0; i < GRID_WIDTH; i++) {
+			for(int j = 0; j < GRID_HEIGHT; j++) {
+				if(chip[i][j] != null) {
+					chip[i][j].refresh_layout_pos();
+				}
+			}
+		}
+	}
+}
+
+void onTouchDown(float x, float y)
+{
+	mouseX = (int)x;
+	mouseY = (int)y;
+	touch_active = true;
+	touch_just_pressed = true;
+}
+
+void onTouchMove(float x, float y)
+{
+	mouseX = (int)x;
+	mouseY = (int)y;
+}
+
+void onTouchUp()
+{
+	touch_active = false;
+}
+
 // setup
 void setup()
 {
 	frameRate(60);
-	size(SCREEN_WIDTH, SCREEN_HEIGHT);
+	updateLayoutMetrics(mariopAvailW, mariopAvailH);
+	size(screen_w, screen_h);
 	step = 0;
 	type = 1;
 	cnt = 0;
 	timer = 0;
+	posPrev.x = -1;
+	posPrev.y = -1;
 	mode = MODE_START;
 
 	chip = new CChip[GRID_WIDTH][GRID_HEIGHT];
@@ -178,7 +473,6 @@ void setup()
 	reset_1st();
 
 	// チップの構築
-	PVector pt = new PVector();
 	for(int i = 0; i < GRID_WIDTH; i++) {
 		for(int j = 0; j < GRID_HEIGHT; j++) {
 			chip[i][j] = chip_org[i][j] = new CChip(i, j, grid[i][j]);
@@ -215,10 +509,10 @@ void reset_org()
 	for(int i = 0; i < GRID_WIDTH; i++) {
 		for(int j = 0; j < GRID_HEIGHT; j++) {
 			grid_org[i][j] = chara_data[j][i]+1;
-			int x = GRID_X1_SUB + GRID_SIZE_SUB * i;
-			int y = GRID_Y1_SUB + GRID_SIZE_SUB * j;
+			int x = grid_x1_sub + grid_size_sub * i;
+			int y = grid_y1_sub + grid_size_sub * j;
 			fill(plt[grid_org[i][j]]);
-			rect(x, y, GRID_SIZE_SUB-2, GRID_SIZE_SUB-2);
+			rect(x, y, grid_size_sub - 2, grid_size_sub - 2);
 		}
 	}
 }
@@ -255,29 +549,19 @@ void shuffle()
 void draw()
 {
 	gauge_percentage = gauge_percentage * 0.97 + clear_percentage * 0.03;
-	int c = gauge_percentage * 255;
+	int c = (int)(gauge_percentage * 255);
 	background(c, c, 32);
 
-	// mouse trigger
-	if(!is_mouse_pressed_pre && mousePressed) {
+	// mouse & touch trigger
+	boolean pressed_now = mousePressed || touch_active || touch_just_pressed;
+	if((!is_mouse_pressed_pre && pressed_now) || touch_just_pressed) {
 		is_mouse_trg = true;
 	}
 	else {
 		is_mouse_trg = false;
 	}
-	is_mouse_pressed_pre = mousePressed;
-
-	switch(mode) {
-	case MODE_START:
-		advance_start();
-		break;
-	case MODE_CLEAR:
-		advance_clear();
-		break;
-	case MODE_MOVE:
-		advance_move();
-		break;
-	}
+	is_mouse_pressed_pre = mousePressed || touch_active;
+	touch_just_pressed = false;
 
 	for(int i = 0; i < GRID_WIDTH; i++) {
 		for(int j = 0; j < GRID_HEIGHT; j++) {
@@ -285,13 +569,25 @@ void draw()
 			chip[i][j].draw();
 		}
 	}
+
 	switch(mode) {
-	case MODE_MOVE:
-		if(step == 1 && (posPrev.x != -1 && posPrev.y != -1)) {
-			chip[(int)posPrev.x][(int)posPrev.y].draw_big();
-			draw_marker();
-		}
+	case MODE_START:
+		advance_start(pressed_now);
 		break;
+	case MODE_CLEAR:
+		advance_clear();
+		break;
+	case MODE_MOVE:
+		advance_move(pressed_now);
+		break;
+	}
+
+	draw_match_count();
+	draw_force_clear_button(pressed_now);
+
+	if(mode == MODE_MOVE && step == 1 && (posPrev.x != -1 && posPrev.y != -1)) {
+		chip[(int)posPrev.x][(int)posPrev.y].draw_big();
+		draw_marker();
 	}
 }
 
@@ -300,47 +596,111 @@ void stop()
 	super.stop();
 }
 
-//
 int get_grid_x(float x)
 {
-	if(x < GRID_X1) return -1;
-	if(x >= GRID_X2) return -1;
-	x = x - GRID_X1;
-	return int(x / GRID_SIZE);
+	if(x < grid_x1) return -1;
+	if(x >= grid_x2) return -1;
+	x = x - grid_x1;
+	return int(x / grid_size);
 }
 
-
-//
 int get_grid_y(float y)
 {
-	if(y < GRID_Y1) return -1;
-	if(y >= GRID_Y2) return -1;
-	y = y - GRID_Y1;
-	return int(y / GRID_SIZE);
+	if(y < grid_y1) return -1;
+	if(y >= grid_y2) return -1;
+	y = y - grid_y1;
+	return int(y / grid_size);
 }
 
-void print(String c, int x, int y)
+boolean is_in_force_clear_btn(float x, float y)
 {
-	fill(32, 32, 32);
-	text(c, x+1, y+1);
-	fill(224, 224, 224);
-	text(c, x, y);
+	return (x >= btn_x && x <= btn_x + btn_w && y >= btn_y && y <= btn_y + btn_h);
 }
 
-// クリア判定
-boolean judge()
+void draw_shadow_text(String s, PFont f, int cx, int cy, color fg)
+{
+	textFont(f);
+	textAlign(CENTER, CENTER);
+	fill(16, 16, 16);
+	text(s, cx + 2, cy + 2);
+	text(s, cx + 1, cy + 1);
+	text(s, cx - 1, cy + 1);
+	text(s, cx + 1, cy - 1);
+	text(s, cx - 1, cy - 1);
+	fill(fg);
+	text(s, cx, cy);
+}
+
+int count_matches()
 {
 	int cnt_match = 0;
-	int cnt_total = 0;
 	for(int i = 0; i < GRID_WIDTH; i++) {
 		for(int j = 0; j < GRID_HEIGHT; j++) {
 			if(grid[i][j] == grid_org[i][j]) {
 				cnt_match++;
 			}
-			cnt_total++;
 		}
 	}
-	print(str(cnt_match) + "/" + str(cnt_total), 64, 180);
+	return cnt_match;
+}
+
+void draw_match_count()
+{
+	int cnt_total = GRID_WIDTH * GRID_HEIGHT;
+	int cnt_match = count_matches();
+	draw_shadow_text(str(cnt_match) + " / " + str(cnt_total), fontCount, left_cx, count_y, color(245, 245, 245));
+}
+
+void draw_force_clear_button(boolean pressed_now)
+{
+	boolean enabled = (mode == MODE_MOVE);
+	boolean hovered = enabled && (!isMobileDevice || pressed_now) && is_in_force_clear_btn(mouseX, mouseY);
+	boolean active = hovered && pressed_now;
+
+	noStroke();
+	if(!enabled) {
+		fill(36, 36, 36, 170);
+	}
+	else if(active) {
+		fill(120, 48, 48);
+	}
+	else if(hovered) {
+		fill(84, 52, 52);
+	}
+	else {
+		fill(56, 44, 48);
+	}
+	rect(btn_x, btn_y, btn_w, btn_h);
+
+	// 立体ベベル枠
+	strokeWeight(1);
+	if(enabled) {
+		stroke(active ? 24 : 188);
+		line(btn_x, btn_y, btn_x + btn_w - 1, btn_y);
+		line(btn_x, btn_y, btn_x, btn_y + btn_h - 1);
+		stroke(active ? 188 : 16);
+		line(btn_x, btn_y + btn_h - 1, btn_x + btn_w - 1, btn_y + btn_h - 1);
+		line(btn_x + btn_w - 1, btn_y, btn_x + btn_w - 1, btn_y + btn_h - 1);
+	}
+	else {
+		stroke(72);
+		line(btn_x, btn_y, btn_x + btn_w - 1, btn_y);
+		line(btn_x, btn_y, btn_x, btn_y + btn_h - 1);
+		line(btn_x, btn_y + btn_h - 1, btn_x + btn_w - 1, btn_y + btn_h - 1);
+		line(btn_x + btn_w - 1, btn_y, btn_x + btn_w - 1, btn_y + btn_h - 1);
+	}
+	stroke(0);
+
+	color label_col = enabled ? color(255, 240, 240) : color(144, 144, 144);
+	int ofs = active ? 1 : 0;
+	draw_shadow_text("FORCE CLEAR", fontBtn, left_cx + ofs, btn_y + btn_h / 2 + ofs, label_col);
+}
+
+// クリア判定
+boolean judge()
+{
+	int cnt_total = GRID_WIDTH * GRID_HEIGHT;
+	int cnt_match = count_matches();
 	clear_percentage = (float)cnt_match / cnt_total;
 	return cnt_match == cnt_total ? true : false;
 }
@@ -349,12 +709,20 @@ boolean judge()
 void draw_marker()
 {
 	if(posPrev.x != -1 && posPrev.y != -1) {
-		int x = int(GRID_X1_SUB + GRID_SIZE_SUB * posPrev.x + GRID_SIZE_SUB / 2 + 1);
-		int y = int(GRID_Y1_SUB + GRID_SIZE_SUB * posPrev.y + GRID_SIZE_SUB / 2 - 1);
+		int x = int(grid_x1_sub + grid_size_sub * posPrev.x + grid_size_sub / 2 + 1);
+		int y = int(grid_y1_sub + grid_size_sub * posPrev.y + grid_size_sub / 2 - 1);
+		int arm = max(6, grid_size_sub);
+		int tip = max(3, grid_size_sub / 2);
+		stroke(0);
+		strokeWeight(3);
+		line(x, y, x + arm, y - arm);
+		line(x, y, x + tip, y);
+		line(x, y, x, y - tip);
 		stroke(255);
-		line(x, y, x + 8, y - 8);
-		line(x, y, x + 4, y);
-		line(x, y, x, y - 4);
+		strokeWeight(1);
+		line(x, y, x + arm, y - arm);
+		line(x, y, x + tip, y);
+		line(x, y, x, y - tip);
 		stroke(0);
 	}
 }
@@ -364,11 +732,17 @@ void set_mode(int m)
 	mode = m;
 	step = 0;
 	cnt = 0;
-	clear_percentage = 0.0;
+	posPrev.x = -1;
+	posPrev.y = -1;
+	swapped_in_hold = false;
+	wait_release = false;
+	if(m != MODE_CLEAR) {
+		clear_percentage = 0.0;
+	}
 }
 
 // advance_start
-void advance_start()
+void advance_start(boolean pressed_now)
 {
 	clear_percentage = 0.0;
 
@@ -379,11 +753,11 @@ void advance_start()
 		step = 1;
 	case 1:
 		if(cnt > 0) {
-		if(cnt < 60 * 3) {
-			print("READY...", 48, 32);
-			shuffle();
-		}
-		cnt--;
+			if(cnt < 60 * 3) {
+				draw_shadow_text("READY...", fontStatus, left_cx, status_y, color(255, 255, 255));
+				shuffle();
+			}
+			cnt--;
 		}
 		else {
 			cnt = 60;
@@ -392,7 +766,7 @@ void advance_start()
 		break;
 	case 2:
 		if(cnt > 0) {
-			print("GO!!!", 48, 32);
+			draw_shadow_text("GO!!!", fontStatus, left_cx, status_y, color(255, 240, 128));
 			cnt--;
 		}
 		else {
@@ -401,7 +775,6 @@ void advance_start()
 		break;
 	}
 }
-
 
 // advance_clear
 void advance_clear()
@@ -413,60 +786,92 @@ void advance_clear()
 	}
 	else {
 		if(((++cnt >> 4) & 1) == 0) {
-			print("CLICK TO RETRY!", 48, 32);
+			String retry_msg = isMobileDevice ? "TAP TO RETRY!" : "CLICK TO RETRY!";
+			draw_shadow_text(retry_msg, fontStatus, left_cx, status_y, color(255, 255, 255));
 		}
-		if(cnt > 90 && mousePressed == true) {
+		if(cnt > 90 && is_mouse_trg == true) {
 			set_mode(MODE_START);
 		}
 	}
 }
 
 // advance_move
-void advance_move()
+void advance_move(boolean pressed_now)
 {
-	if(keyPressed == true && key == 'z') {
+	if(keyPressed == true && (key == 'z' || key == 'Z')) {
 		reset();
+		step = 0;
+		posPrev.x = -1;
+		posPrev.y = -1;
+		swapped_in_hold = false;
 	}
 
 	timer++;
-	if(mousePressed == false) {
+
+	if(is_mouse_trg == true && is_in_force_clear_btn(mouseX, mouseY)) {
+		reset();
 		step = 0;
+		posPrev.x = -1;
+		posPrev.y = -1;
+		swapped_in_hold = false;
+		wait_release = true;
 	}
-	else {
-		PVector p = new PVector((float)mouseX, (float)mouseY);
-		switch(step) {
-		case 0:
-			if(is_mouse_trg == true) {
-				int x = get_grid_x(p.x);
-				int y = get_grid_y(p.y);
-				if(x != -1 && y != -1) {
-				    step = 1;
-				    posPrev.x = x;
-				    posPrev.y = y;
-				    //se.stop();
-				    //se.trigger();
-				}
-			}
-			break;
-		case 1:
-			int x = get_grid_x(p.x);
-			int y = get_grid_y(p.y);
-			if(x == -1 || y == -1) {
-				step = 0;
-				posPrev.x = -1;
-				posPrev.y = -1;
-				break;
-			}
-			if(posPrev.x != x || posPrev.y != y) {
-				swap(x, y, (int)posPrev.x, (int)posPrev.y);
-				posPrev.x = x;
-				posPrev.y = y;
-				break;
-			}
-			break;
+	else if(!pressed_now) {
+		wait_release = false;
+		if(step == 1 && swapped_in_hold) {
+			step = 0;
+			posPrev.x = -1;
+			posPrev.y = -1;
+			swapped_in_hold = false;
 		}
 	}
-	print("Z: force clear", 64, GRID_Y2+16);
+	else if(!wait_release) {
+		int x = get_grid_x(mouseX);
+		int y = get_grid_y(mouseY);
+
+		if(step == 0) {
+			if(is_mouse_trg == true && x != -1 && y != -1) {
+				step = 1;
+				posPrev.x = x;
+				posPrev.y = y;
+				swapped_in_hold = false;
+			}
+		}
+		else if(step == 1) {
+			if(is_mouse_trg == true) {
+				// タップ選択中に2回目のタップが来た場合
+				if(x == -1 || y == -1 || (x == (int)posPrev.x && y == (int)posPrev.y)) {
+					step = 0;
+					posPrev.x = -1;
+					posPrev.y = -1;
+					swapped_in_hold = false;
+					wait_release = true;
+				}
+				else {
+					swap(x, y, (int)posPrev.x, (int)posPrev.y);
+					posPrev.x = x;
+					posPrev.y = y;
+					swapped_in_hold = true;
+				}
+			}
+			else {
+				// 押したままドラッグでスライド入替
+				if(x == -1 || y == -1) {
+					step = 0;
+					posPrev.x = -1;
+					posPrev.y = -1;
+					swapped_in_hold = false;
+				}
+				else if(posPrev.x != x || posPrev.y != y) {
+					swap(x, y, (int)posPrev.x, (int)posPrev.y);
+					posPrev.x = x;
+					posPrev.y = y;
+					swapped_in_hold = true;
+				}
+			}
+		}
+	}
+
 	if(judge()) {
 		set_mode(MODE_CLEAR);
 	}
@@ -475,7 +880,7 @@ void advance_move()
 </head>
 <body leftmargin="0" marginwidth="0" topmargin="0" marginheight="0">
 <div class="body">
-<canvas style="cursor: pointer"></canvas>
+<canvas width="64" height="64" id="canvas"></canvas>
 <h2>20251203</h2>
 <a href="./index.html" title="return">return</a><br>
 </div>
