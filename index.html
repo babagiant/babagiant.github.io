@@ -19,7 +19,8 @@ window.onload = function() {
 CCircleObj[] obj;
 int[] drawIndices;
 int num_obj = 512;
-int size_x = window.innerWidth;
+boolean is_mobile = window.innerWidth <= 640;
+int size_x = is_mobile ? window.innerWidth + 240 : window.innerWidth;
 int size_y = window.innerHeight;
 int size_x_half = size_x / 2;
 int size_y_half = size_y / 2;
@@ -29,8 +30,8 @@ int circle_x_range = 64;
 int circle_y_range = 64;
 int circle_vx_range = 64;
 int circle_vy_range = 64;
-int circle_appear_center_x = size_x <= 640 ? 84 : 108;
-int circle_appear_center_y = size_x <= 640 ? 76 : 88;
+int circle_appear_center_x = is_mobile ? 84 : 108;
+int circle_appear_center_y = is_mobile ? 76 : 88;
 
 // setup
 void setup()
