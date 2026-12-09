@@ -55,7 +55,7 @@ body.mobile-mode a {
 </style>
 <script type="text/javascript" src="./js/processing.js"></script>
 <script type="text/javascript">
-var mariopAvailW = 860;
+var mariopAvailW = 880;
 var mariopAvailH = 568;
 var isMobileDevice = false;
 var isPortraitRotated = false;
@@ -194,11 +194,11 @@ boolean wait_release = false;
 static final int GRID_WIDTH			=	16;
 static final int GRID_HEIGHT		=	16;
 
-int screen_w = 844;
+int screen_w = 864;
 int screen_h = 568;
 int grid_size = 32;
-int grid_x1 = 296;
-int grid_x2 = 808;
+int grid_x1 = 316;
+int grid_x2 = 828;
 int grid_y1 = 28;
 int grid_y2 = 540;
 int grid_size_sub = 13;
@@ -359,7 +359,7 @@ void updateLayoutMetrics(int availW, int availH)
 {
 	int pad_v = isMobileDevice ? 10 : 28;
 	int pad_h = isMobileDevice ? 16 : 36;
-	int gap_col = isMobileDevice ? 20 : 40;
+	int gap_col = isMobileDevice ? 30 : 60;
 
 	int min_left_w = isMobileDevice ? 144 : 216;
 	int max_grid_by_h = (int)((availH - pad_v * 2) / GRID_HEIGHT);
