@@ -353,6 +353,8 @@
       const pSplitBias = new Float32Array(TOTAL_POOL);  // 分裂/合体しきい値ズレ (-0.08..+0.08)
       const pGrowRate = new Float32Array(TOTAL_POOL);   // サイズ復帰速度の個体差（従来の1/2: 1.5..3.0）
       const pMergeDelay = new Float32Array(TOTAL_POOL); // 子の再合体開始ディレイ（秒）
+      const pDispX = new Float32Array(TOTAL_POOL);      // シェイク時の画面全体分散ターゲットX (0..1)
+      const pDispY = new Float32Array(TOTAL_POOL);      // シェイク時の画面全体分散ターゲットY (0..1)
 
       const pHeat = new Float32Array(TOTAL_POOL);
       const pSameCnt = new Uint16Array(TOTAL_POOL);
@@ -368,6 +370,8 @@
       let curMixG = THEMES[0].mixed[1];
       let curMixB = THEMES[0].mixed[2];
       let frameMaxHeat = 0;
+      let frameAvgHeat = 0;
+      let shakeColorMix = 0;
 
       // 固定長空間ハッシュグリッド（仮想計算枠 simW x simH 用）
       const MAX_PER_CELL = 36;
@@ -453,6 +457,8 @@
       // UI・インタラクション状態（デバッグUI無効時もこの初期値がそのまま適用される）
       let holdShake = false;
       let burstShakeTime = 0;
+      let shakeDispersion = 0;     // シェイク中の全画面分散強度 (0..1)
+      let shakeActiveTimer = 0;    // シェイク継続判定タイマー（秒）
       let metaballEnabled = true;  // 初期値 ON（OFFで粒子円表示）
       let blurEnabled = false;     // 初期値 OFF
       let transparentOil = false;  // 初期値 OFF
@@ -551,6 +557,30 @@
         solidResetNeeded = true;
       }
 
+      // シェイク時の全画面まんべんなく分散するターゲット座標を空間順序を保ちつつ層化生成（中央での衝突団子化を防止）
+      function refreshShakeTargets() {
+        const cols = Math.max(8, Math.round(Math.sqrt(TOTAL_POOL * (simW / Math.max(1, simH)))));
+        const rows = Math.max(8, Math.ceil(TOTAL_POOL / cols));
+        // 現在のX位置（＋軽いジッター）順に並べて列を割り当て、横方向の正面衝突を防ぐ
+        const indices = new Int32Array(TOTAL_POOL);
+        const keys = new Float32Array(TOTAL_POOL);
+        for (let i = 0; i < TOTAL_POOL; i++) {
+          indices[i] = i;
+          const baseX = pActive[i] ? (pX[i] - simMinX) / Math.max(1, simW) : Math.random();
+          keys[i] = baseX + (Math.random() - 0.5) * 0.28;
+        }
+        // インデックスをX順で軽くソートし、各列内ではY方向（上下）へ満遍なく割り振る
+        const idxArr = Array.from(indices);
+        idxArr.sort((a, b) => keys[a] - keys[b]);
+        for (let k = 0; k < TOTAL_POOL; k++) {
+          const id = idxArr[k];
+          const c = Math.min(cols - 1, Math.floor((k / TOTAL_POOL) * cols));
+          const r = (k * 7 + ((Math.random() * rows) | 0)) % rows;
+          pDispX[id] = clamp((c + 0.12 + Math.random() * 0.76) / cols, 0.02, 0.98);
+          pDispY[id] = clamp((r + 0.12 + Math.random() * 0.76) / rows, 0.02, 0.98);
+        }
+      }
+
       // 反転・大きく傾けた際にプルーム位置と浮力のランダムばらつきを新しくする
       function refreshPlumePattern() {
         plumePhase += 1.65 + Math.random() * 2.1;
@@ -599,6 +629,10 @@
         pSameCnt.fill(0);
         pMergeDelay.fill(0);
         frameMaxHeat = 0;
+        frameAvgHeat = 0;
+        shakeColorMix = 0;
+        shakeDispersion = 0;
+        shakeActiveTimer = 0;
 
         const theme = THEMES[themeIdx];
         curWaterR = theme.water[0];
@@ -667,6 +701,7 @@
           }
         }
 
+        refreshShakeTargets();
         initialized = true;
       }
 
@@ -709,17 +744,24 @@
         } catch (_) {}
       }
 
-      // シェイクエネルギー付与（受熱量に個体差をつけ、乳化＆まばらな再分離を演出）
+      // シェイクエネルギー付与（受熱量に個体差をつけ、全画面への細粒分散＆まばらな再分離を演出）
       function applyShakeEnergy(ax, ay, mag) {
         if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(mag)) return;
         const capped = Math.min(mag, 34);
+        if (capped > 4.8) {
+          if (shakeActiveTimer <= 0.01 && shakeDispersion < 0.15) {
+            refreshShakeTargets();
+          }
+          shakeActiveTimer = Math.max(shakeActiveTimer, 0.18);
+          shakeDispersion = clamp(shakeDispersion + (capped - 4.8) * 0.036, 0, 1);
+        }
         for (let i = 0; i < TOTAL_POOL; i++) {
           if (!pActive[i]) continue;
-          pVx[i] += (-ax * 22) + (Math.random() - 0.5) * capped * 20;
-          pVy[i] += (-ay * 22) + (Math.random() - 0.5) * capped * 20;
+          pVx[i] += (-ax * 22) + (Math.random() - 0.5) * capped * 24;
+          pVy[i] += (-ay * 22) + (Math.random() - 0.5) * capped * 24;
           if (capped > 4.8) {
             const heatJitter = 0.68 + Math.random() * 0.64;
-            pHeat[i] = clamp(pHeat[i] + (capped - 4.8) * 0.0044 * heatJitter, 0, 1);
+            pHeat[i] = clamp(pHeat[i] + (capped - 4.8) * 0.0085 * heatJitter, 0, 1);
           }
         }
       }
@@ -1189,8 +1231,8 @@
             }
           }
         } else if (firstIter) {
-          // 表面張力による引き合い（乳化中は強く抑えて小滴を水中に分散させ、冷めると合体させる）
-          const sepStrength = (1 - avgHeat * 0.94) * tearEase;
+          // 表面張力による引き合い（乳化・シェイク中は完全に抑えて小滴を画面全体へ均一に分散させる）
+          const sepStrength = (1 - avgHeat * 0.96) * (1 - shakeDispersion) * tearEase;
           if (sepStrength > 0.08) {
             const minCnt = pSameCnt[a] < pSameCnt[b] ? pSameCnt[a] : pSameCnt[b];
             const surfaceWeight = clamp(1.15 - minCnt * 0.16, 0.15, 1.0);
@@ -1237,6 +1279,11 @@
           applyShakeEnergy(Math.cos(wavePhase) * 14, Math.sin(wavePhase * 1.31) * 14, 23);
         } else {
           wavePhase += dt * 1.05;
+        }
+        if (shakeActiveTimer > 0) {
+          shakeActiveTimer = Math.max(0, shakeActiveTimer - dt);
+        } else if (shakeDispersion > 0) {
+          shakeDispersion = Math.max(0, shakeDispersion - dt * 2.8);
         }
         plumePhase += dt * 0.10;
 
@@ -1313,16 +1360,24 @@
         let vSum = 0;
         let activeCnt = 0;
         let maxHeat = 0;
+        let heatSum = 0;
         for (let i = 0; i < TOTAL_POOL; i++) {
           if (!pActive[i]) continue;
           const rx = pX[i] - cxMid;
           const ry = pY[i] - cyMid;
           vSum += (rx * gDirX + ry * gDirY) / halfSpanG;
-          if (pHeat[i] > maxHeat) maxHeat = pHeat[i];
+          const hVal = pHeat[i];
+          if (hVal > maxHeat) maxHeat = hVal;
+          heatSum += hVal;
           activeCnt++;
         }
         const avgOilV = activeCnt > 0 ? vSum / activeCnt : -0.5;
         frameMaxHeat = maxHeat;
+        frameAvgHeat = activeCnt > 0 ? heatSum / activeCnt : 0;
+
+        // シェイク状態に連動した水＆油の中間色寄せ補間値（シェイク停止後は程よい速度で元の色へ戻す）
+        const targetColorMix = clamp(shakeDispersion * 1.05, 0, 1);
+        shakeColorMix += (targetColorMix - shakeColorMix) * Math.min(1, dt * (targetColorMix > shakeColorMix ? 9.0 : 2.2));
 
         const invertDepth = clamp((avgOilV + 0.28) / 0.78, 0, 1);
         if (prevInvertDepth < 0.25 && invertDepth > 0.50) {
@@ -1339,7 +1394,8 @@
 
         const tearEase = 1.0 - invertDepth * 0.70;
         const xsph = 0.042 - invertDepth * 0.032;
-        const minDistMult = 1.00 - invertDepth * 0.14;
+        // シェイク分散中は粒子間隔を一時的に広げて団子化を防ぎ、画面全体へ均一に広げる
+        const minDistMult = 1.00 - invertDepth * 0.14 + shakeDispersion * 0.52;
 
         for (let step = 0; step < SUBSTEPS; step++) {
           cellCounts.fill(0);
@@ -1379,9 +1435,11 @@
               }
             }
 
-            // 乳化中は浮力を大きく抑えて細かい油滴が水中にしばらく漂うようにする
+            // シェイク中のみ浮力を強く抑え、シェイクを止めたら早めに浮力が戻って気持ちよく分離を開始する
             const heat = pHeat[i];
-            const emulDamp = 1 - heat * 0.86;
+            const heatBuoyEase = 0.28 + 0.72 * Math.pow(clamp(1 - heat, 0, 1), 1.25);
+            const shakeBuoyEase = 1 - shakeDispersion * 0.96;
+            const emulDamp = heatBuoyEase * shakeBuoyEase;
             const rx = pX[i] - cxMid;
             const ry = pY[i] - cyMid;
             const u = clamp((rx * perpX + ry * perpY) / halfSpanP, -1, 1);
@@ -1417,9 +1475,20 @@
             pVx[i] += (-gDirX * buoyAcc + perpX * lateralFlow * fastLatBias) * subDt;
             pVy[i] += (-gDirY * buoyAcc + perpY * lateralFlow * fastLatBias) * subDt;
 
+            // シェイク分散フェイク表現：シェイクで細かくなった粒子を画面全体に均一に散らす（中央団子化を防止）
+            if (shakeDispersion > 0.01 && heat > 0.08) {
+              const dispWeight = shakeDispersion * clamp((heat - 0.06) / 0.32, 0, 1);
+              const swirlAmp = basePhysR * 1.8;
+              const targetX = simMinX + pDispX[i] * simW + Math.cos(wavePhase * pFreq[i] * 1.6 + pPhase[i]) * swirlAmp;
+              const targetY = simMinY + pDispY[i] * simH + Math.sin(wavePhase * pFreq[i] * 1.4 - pPhase[i]) * swirlAmp;
+              const pullK = (shakeActiveTimer > 0 ? 6.5 : 1.5) * dispWeight;
+              pVx[i] += (targetX - pX[i]) * pullK * subDt;
+              pVy[i] += (targetY - pY[i]) * pullK * subDt;
+            }
+
             // 乳化で漂っている間の穏やかな微乱流（水中に懸濁している感じを出す）
             if (heat > 0.15) {
-              const susp = heat * 75 * subDt;
+              const susp = heat * 95 * subDt;
               pVx[i] += Math.cos(wavePhase * pFreq[i] * 1.9 + pPhase[i]) * susp;
               pVy[i] += Math.sin(wavePhase * pFreq[i] * 1.7 - pPhase[i]) * susp;
             }
@@ -1468,9 +1537,9 @@
             pX[i] += pVx[i] * subDt;
             pY[i] += pVy[i] * subDt;
 
-            // 静置冷却（約7秒かけてゆっくり乳化解除・再分離、粒子ごとの個体差でまばらに戻る）
+            // 静置冷却（シェイク解除後はテンポよく冷却して再分離へ移行、個体差でまばらに戻る）
             const slowT = clamp(1 - speed / 220, 0, 1);
-            const coolRate = (0.032 + 0.118 * slowT) * pCoolMult[i];
+            const coolRate = (0.065 + 0.195 * slowT) * pCoolMult[i];
             pHeat[i] = Math.max(0, pHeat[i] - coolRate * subDt);
 
             // ひと回り大きい仮想枠で壁クランプ
@@ -1614,9 +1683,10 @@
           const pr = pR[i];
           const heat = pHeat[i];
 
-          // 乳化時はメタボール半径をわずかに引き締め、細かい乳化滴が独立して漂う見た目を再現
-          const krMult = 2.40 - heat * 0.48;
-          const minKr = mStep * (1.50 - heat * 0.28);
+          // 粒子が細かいほど（分裂時 pScale < 1）メタボールの連結距離を長くし、紐状化や集合後の隙間（水抜け）を防ぐ
+          const fineT = clamp((0.96 - pScale[i]) / 0.42, 0, 1);
+          const krMult = 2.40 + fineT * 0.56;
+          const minKr = mStep * (1.50 + fineT * 0.34);
           const rScaled = pr * krMult;
           const kr = rScaled > minKr ? rScaled : minKr;
           const kr2 = kr * kr;
@@ -1936,8 +2006,18 @@
         if (!initialized || W < 100 || H < 100) return;
         if (frameCanvas.width !== W || frameCanvas.height !== H) return;
 
-        const waterStyle = `rgb(${curWaterR | 0},${curWaterG | 0},${curWaterB | 0})`;
-        const oilStyle = `rgb(${curOilR | 0},${curOilG | 0},${curOilB | 0})`;
+        // 既存の疑似乳化表現（mEmulField）に加え、シェイク時は水・油それぞれの色もギリギリまで中間色へ補間して「混ざった感」を演出
+        const waterMixT = shakeColorMix * 0.86;
+        const oilMixT = shakeColorMix * 0.88;
+        const wR = (curWaterR + (curMixR - curWaterR) * waterMixT) | 0;
+        const wG = (curWaterG + (curMixG - curWaterG) * waterMixT) | 0;
+        const wB = (curWaterB + (curMixB - curWaterB) * waterMixT) | 0;
+        const oR = (curOilR + (curMixR - curOilR) * oilMixT) | 0;
+        const oG = (curOilG + (curMixG - curOilG) * oilMixT) | 0;
+        const oB = (curOilB + (curMixB - curOilB) * oilMixT) | 0;
+
+        const waterStyle = `rgb(${wR},${wG},${wB})`;
+        const oilStyle = `rgb(${oR},${oG},${oB})`;
         const mixStyle = `rgb(${curMixR | 0},${curMixG | 0},${curMixB | 0})`;
         const hasEmul = frameMaxHeat > 0.08;
 
