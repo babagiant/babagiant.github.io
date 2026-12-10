@@ -438,6 +438,20 @@
       let lpZ = 0;
       let lpReady = false;
 
+      // 実機シェイク判定（一定閾値以上の加減速の往復が複数回続いた時のみシェイク認定）
+      const SHAKE_ACCEL_THRESH = 8.5;       // 往復ピークとして認める最小加速度 (m/s^2)
+      const SHAKE_CONT_THRESH = 7.0;        // シェイク認定中の継続エネルギー入力閾値
+      const SHAKE_MIN_INTERVAL_MS = 65;     // 同一振りの二重カウント防止デバウンス
+      const SHAKE_MAX_INTERVAL_MS = 480;    // 往復カウントを維持する最大間隔
+      const SHAKE_REQUIRED_REVERSALS = 3;   // 方向反転3回（≒2往復）でシェイク発動
+      const SHAKE_HOLD_MS = 380;            // 認定後の継続猶予
+      let shakeLastPeakTime = 0;
+      let shakeLastDirX = 0;
+      let shakeLastDirY = 0;
+      let shakeLastDirZ = 0;
+      let shakeReversals = 0;
+      let shakeConfirmedUntil = 0;
+
       // 常時ゆらぎ（5秒周期のサイン波・±8度の重力オフセット）
       const SWAY_PERIOD = 5;
       const SWAY_MAX_DEG = 8;
@@ -833,6 +847,9 @@
           sensorListenerAttached = false;
         }
         lpReady = false;
+        shakeReversals = 0;
+        shakeLastPeakTime = 0;
+        shakeConfirmedUntil = 0;
         updateSensorUI('センサー: OFF');
       }
 
@@ -908,8 +925,48 @@
           }
 
           const mag = Math.hypot(lx, ly, lz);
-          if (Number.isFinite(mag) && mag > 4.6) {
-            applyShakeEnergy(lx * sign, -ly * sign, mag);
+          if (Number.isFinite(mag) && mag > SHAKE_CONT_THRESH) {
+            const nowMs = performance.now();
+            // 一定時間空きすぎたら往復カウントをリセット
+            if (shakeLastPeakTime > 0 && (nowMs - shakeLastPeakTime) > SHAKE_MAX_INTERVAL_MS) {
+              shakeReversals = 0;
+              shakeLastPeakTime = 0;
+            }
+
+            if (mag >= SHAKE_ACCEL_THRESH) {
+              const ux = lx / mag;
+              const uy = ly / mag;
+              const uz = lz / mag;
+
+              if (shakeLastPeakTime === 0) {
+                shakeLastPeakTime = nowMs;
+                shakeLastDirX = ux;
+                shakeLastDirY = uy;
+                shakeLastDirZ = uz;
+                shakeReversals = 0;
+              } else {
+                const elapsed = nowMs - shakeLastPeakTime;
+                const dot = ux * shakeLastDirX + uy * shakeLastDirY + uz * shakeLastDirZ;
+                if (elapsed >= SHAKE_MIN_INTERVAL_MS && dot < -0.35) {
+                  // 加速度ベクトルが明確に逆転（1回分の折り返し）
+                  shakeReversals++;
+                  shakeLastPeakTime = nowMs;
+                  shakeLastDirX = ux;
+                  shakeLastDirY = uy;
+                  shakeLastDirZ = uz;
+                  if (shakeReversals >= SHAKE_REQUIRED_REVERSALS) {
+                    shakeConfirmedUntil = nowMs + SHAKE_HOLD_MS;
+                  }
+                } else if (nowMs <= shakeConfirmedUntil && elapsed >= SHAKE_MIN_INTERVAL_MS) {
+                  // 既にシェイク認定中は強い振りが続いている間だけ猶予を延長
+                  shakeConfirmedUntil = nowMs + SHAKE_HOLD_MS;
+                }
+              }
+            }
+
+            if (nowMs <= shakeConfirmedUntil) {
+              applyShakeEnergy(lx * sign, -ly * sign, mag);
+            }
           }
         } catch (_) {}
       }
