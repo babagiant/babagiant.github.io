@@ -229,6 +229,106 @@ function getProcessingSketchId () { return 'koma'; }
 			preload: true,
 		    formats: [ "mp3" ]
 		});
+
+		// Low-latency Web Audio API engine for mobile & desktop
+		var AudioCtx = window.AudioContext || window.webkitAudioContext;
+		var audioCtx = null;
+		var audioBuffers = {};
+		var activeJumpSource = null;
+		var activeBgmSource = null;
+		var activeBgmGain = null;
+
+		function ensureAudioContext() {
+			if (!AudioCtx) return null;
+			if (!audioCtx) {
+				try {
+					audioCtx = new AudioCtx();
+					preloadAudioBuffers();
+				} catch (e) {
+					audioCtx = null;
+				}
+			}
+			if (audioCtx && audioCtx.state === "suspended") {
+				try { audioCtx.resume(); } catch (e) {}
+			}
+			return audioCtx;
+		}
+
+		function loadAudioBuffer(name, url) {
+			if (!audioCtx) return;
+			try {
+				var xhr = new XMLHttpRequest();
+				xhr.open("GET", url, true);
+				xhr.responseType = "arraybuffer";
+				xhr.onload = function() {
+					if (xhr.status >= 200 && xhr.status < 300 && xhr.response && audioCtx) {
+						audioCtx.decodeAudioData(xhr.response.slice(0), function(buf) {
+							audioBuffers[name] = buf;
+						}, function() {});
+					}
+				};
+				xhr.send();
+			} catch (e) {}
+		}
+
+		var buffersPreloaded = false;
+		function preloadAudioBuffers() {
+			if (buffersPreloaded || !audioCtx) return;
+			buffersPreloaded = true;
+			loadAudioBuffer("gameover", "./gameover.mp3");
+			loadAudioBuffer("falling", "./falling.mp3");
+			loadAudioBuffer("start", "./start.mp3");
+			loadAudioBuffer("jump", "./jump.mp3");
+			loadAudioBuffer("landing", "./landing.mp3");
+			loadAudioBuffer("bgm", "./bgm.mp3");
+		}
+
+		// Unlock AudioContext on first user gesture (essential for iOS/Android low-latency playback)
+		function unlockAudio() {
+			var ctx = ensureAudioContext();
+			if (ctx && ctx.state === "running") {
+				try {
+					var b = ctx.createBuffer(1, 1, 22050);
+					var s = ctx.createBufferSource();
+					s.buffer = b;
+					s.connect(ctx.destination);
+					s.start(0);
+				} catch (e) {}
+			}
+		}
+		window.addEventListener("touchstart", unlockAudio, { passive: true });
+		window.addEventListener("mousedown", unlockAudio, { passive: true });
+		ensureAudioContext();
+
+		function playWebAudioBuffer(name, volume, loop) {
+			var ctx = ensureAudioContext();
+			var buf = audioBuffers[name];
+			if (!ctx || !buf) return null;
+			try {
+				var src = ctx.createBufferSource();
+				src.buffer = buf;
+				src.loop = !!loop;
+				var gain = ctx.createGain();
+				gain.gain.setValueAtTime(volume, ctx.currentTime);
+				src.connect(gain);
+				gain.connect(ctx.destination);
+				src.start(0);
+				return { source: src, gain: gain };
+			} catch (e) {
+				return null;
+			}
+		}
+
+		function fadeOutNode(node, sec) {
+			if (!node || !audioCtx) return;
+			try {
+				var now = audioCtx.currentTime;
+				node.gain.gain.cancelScheduledValues(now);
+				node.gain.gain.setValueAtTime(node.gain.gain.value, now);
+				node.gain.gain.linearRampToValueAtTime(0.0001, now + sec);
+				node.source.stop(now + sec + 0.02);
+			} catch (e) {}
+		}
 		var isMobileDevice = (function() {
 			var q = window.location.search || "";
 			if (/[?&]mobile=1(?:&|$)/.test(q)) return true;
@@ -387,14 +487,16 @@ function getProcessingSketchId () { return 'koma'; }
 				btnB.classList.remove("is-pressed");
 			});
 
-			// B button
+			// B button (Spawn Missile)
 			var btnBTouchId = null;
 			btnB.addEventListener("touchstart", function(e) {
 				lastTouchTime = Date.now();
 				e.preventDefault();
+				unlockAudio();
 				var t = e.changedTouches[0];
 				if (t) btnBTouchId = t.identifier;
 				btnB.classList.add("is-pressed");
+				if (pjs.onPadBPress) pjs.onPadBPress();
 			}, { passive: false });
 			function onBtnBEnd(e) {
 				for (var i = 0; i < e.changedTouches.length; i++) {
@@ -410,7 +512,9 @@ function getProcessingSketchId () { return 'koma'; }
 			btnB.addEventListener("mousedown", function(e) {
 				if (Date.now() - lastTouchTime < 500) return;
 				e.preventDefault();
+				unlockAudio();
 				btnB.classList.add("is-pressed");
+				if (pjs.onPadBPress) pjs.onPadBPress();
 			});
 		}
 		var crispGlyphCache = {};
@@ -445,11 +549,14 @@ function getProcessingSketchId () { return 'koma'; }
 			crispGlyphCache[key] = off;
 			return off;
 		}
-		function drawCrispText(str, x, y, size, centered) {
+		function drawCrispText(str, x, y, size, centered, r, g, b) {
 			var canvas = document.getElementById("koma");
 			if (!canvas) return;
 			var ctx = canvas.getContext("2d");
 			var text = String(str);
+			var cr = (r !== undefined) ? r : 224;
+			var cg = (g !== undefined) ? g : 224;
+			var cb = (b !== undefined) ? b : 224;
 			var startX = centered ? Math.round(x - (text.length * size) / 2) : Math.round(x);
 			var topY = Math.round(y - size);
 			var pad = 2;
@@ -461,7 +568,7 @@ function getProcessingSketchId () { return 'koma'; }
 				var gx = startX + i * size - pad;
 				var gy = topY - pad;
 				ctx.drawImage(getCrispGlyph(ch, size, 32, 32, 32), gx + 2, gy + 2);
-				ctx.drawImage(getCrispGlyph(ch, size, 224, 224, 224), gx, gy);
+				ctx.drawImage(getCrispGlyph(ch, size, cr, cg, cb), gx, gy);
 			}
 			ctx.imageSmoothingEnabled = prevSmooth;
 		}
@@ -492,29 +599,102 @@ function getProcessingSketchId () { return 'koma'; }
 		}
 		bindJavascript();
 		function sePlayFalling() {
-			try {
-				se_jump.fadeOut(20);
-				bgm.fadeOut(20);
-				se_falling.play();
-			} catch (e) {}
+			fadeOutNode(activeJumpSource, 0.03);
+			activeJumpSource = null;
+			fadeOutNode(activeBgmSource, 0.05);
+			activeBgmSource = null;
+			if (!playWebAudioBuffer("falling", 1.0, false)) {
+				try {
+					se_jump.fadeOut(20);
+					bgm.fadeOut(20);
+					se_falling.play();
+				} catch (e) {}
+			}
 		}
 		function sePlayGameover() {
-			try { se_go.play(); } catch (e) {}
+			if (!playWebAudioBuffer("gameover", 1.0, false)) {
+				try { se_go.play(); } catch (e) {}
+			}
 		}
 		function sePlayStart() {
-			try { se_start.play(); } catch (e) {}
+			if (!playWebAudioBuffer("start", 1.0, false)) {
+				try { se_start.play(); } catch (e) {}
+			}
 		}
 		function sePlayJump() {
-			try { se_jump.setVolume(60).stop().play(); } catch (e) {}
+			fadeOutNode(activeJumpSource, 0.02);
+			activeJumpSource = playWebAudioBuffer("jump", 0.6, false);
+			if (!activeJumpSource) {
+				try { se_jump.setVolume(60).stop().play(); } catch (e) {}
+			}
 		}
 		function sePlayLanding() {
-			try {
-				se_jump.fadeOut(20);
-				se_landing.stop().play();
-			} catch (e) {}
+			fadeOutNode(activeJumpSource, 0.02);
+			activeJumpSource = null;
+			if (!playWebAudioBuffer("landing", 1.0, false)) {
+				try {
+					se_jump.fadeOut(20);
+					se_landing.stop().play();
+				} catch (e) {}
+			}
 		}
 		function bgmPlay() {
-			try { bgm.stop().loop().setVolume(80).play(); } catch (e) {}
+			fadeOutNode(activeBgmSource, 0.03);
+			activeBgmSource = playWebAudioBuffer("bgm", 0.8, true);
+			if (!activeBgmSource) {
+				try { bgm.stop().loop().setVolume(80).play(); } catch (e) {}
+			}
+		}
+		function sePlayMissile() {
+			var ctx = ensureAudioContext();
+			if (!ctx) return;
+			try {
+				var now = ctx.currentTime;
+				var osc = ctx.createOscillator();
+				var gain = ctx.createGain();
+				osc.type = "square";
+				osc.frequency.setValueAtTime(520, now);
+				osc.frequency.exponentialRampToValueAtTime(190, now + 0.09);
+				gain.gain.setValueAtTime(0.12, now);
+				gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+				osc.connect(gain);
+				gain.connect(ctx.destination);
+				osc.start(now);
+				osc.stop(now + 0.1);
+			} catch (e) {}
+		}
+		function sePlayMissileHit(combo) {
+			var ctx = ensureAudioContext();
+			if (!ctx) return;
+			try {
+				var now = ctx.currentTime;
+				// Punchy impact thump
+				var osc1 = ctx.createOscillator();
+				var g1 = ctx.createGain();
+				osc1.type = "sawtooth";
+				osc1.frequency.setValueAtTime(180, now);
+				osc1.frequency.exponentialRampToValueAtTime(48, now + 0.12);
+				g1.gain.setValueAtTime(0.22, now);
+				g1.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+				osc1.connect(g1);
+				g1.connect(ctx.destination);
+				osc1.start(now);
+				osc1.stop(now + 0.14);
+
+				// Pitch-rising score/combo chime
+				var osc2 = ctx.createOscillator();
+				var g2 = ctx.createGain();
+				var baseFreq = 523.25 * Math.pow(1.12246, Math.min((combo || 1) - 1, 10));
+				osc2.type = "square";
+				osc2.frequency.setValueAtTime(baseFreq, now + 0.03);
+				osc2.frequency.setValueAtTime(baseFreq * 1.5, now + 0.09);
+				g2.gain.setValueAtTime(0.14, now + 0.03);
+				g2.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+				osc2.connect(g2);
+				g2.connect(ctx.destination);
+				osc2.start(now + 0.03);
+				osc2.stop(now + 0.2);
+			} catch (e) {}
 		}
 		</script>
 	</head>
