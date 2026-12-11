@@ -9,11 +9,19 @@ int gameover_wait = 60*3;
 boolean is_mouse_trg = false;
 boolean is_mouse_pressed_pre = false;
 boolean is_mobile_mode = false;
-boolean touch_holding = false;
-boolean touch_released = false;
-boolean touch_tapped = false;
-float touch_x = 240;
-float touch_y = 240;
+float stick_x = 0;
+float stick_y = 0;
+boolean pad_a_trg = false;
+boolean mobile_start_trg = false;
+PFont uiFont;
+PFont asciiFont;
+String[] koma_art = {
+	"      __",
+	"     / /__   ____    ____ ___    ____ _",
+	"    / //_/  / __ \\  / __ `__ \\  / __ `/",
+	"   / ,<    / /_/ / / / / / / / / /_/ /",
+	"  /_/|_|   \\____/ /_/ /_/ /_/  \\__,_/"
+};
 CKoma koma;
 int num_plate = 6;
 CPlate[] plate = new CPlate[num_plate];
@@ -25,26 +33,26 @@ void setMobileMode(boolean m)
 	is_mobile_mode = m;
 }
 
-void onTouchStart(float x, float y)
+void setStickInput(float x, float y)
 {
-	touch_holding = true;
-	touch_x = x;
-	touch_y = y;
+	stick_x = constrain(x, -1, 1);
+	stick_y = constrain(y, -1, 1);
 }
 
-void onTouchMove(float x, float y)
+void onPadAPress()
 {
-	touch_x = x;
-	touch_y = y;
+	pad_a_trg = true;
+	mobile_start_trg = true;
 }
 
-void onTouchEnd(boolean isQuickTap)
+void onCanvasTap()
 {
-	touch_holding = false;
-	touch_released = true;
-	if(isQuickTap) {
-		touch_tapped = true;
-	}
+	mobile_start_trg = true;
+}
+
+void reloadUiFont()
+{
+	uiFont = createFont("Press Start 2P", 16);
 }
 
 // setup
@@ -55,6 +63,9 @@ void setup()
 	frameRate(60);
 	background(32);
 	smooth();
+	uiFont = createFont("Press Start 2P", 16);
+	asciiFont = createFont("monospace", 17);
+	textFont(uiFont, 16);
 
 	koma = new CKoma(480/2, 480/2);
 	float spdBase = 0.4;
@@ -81,7 +92,7 @@ void draw()
 	// koma action & change mode
 	switch(mode) {
 	case 0:		// start wait
-		boolean start_trg = is_mobile_mode ? touch_released : is_mouse_trg;
+		boolean start_trg = is_mobile_mode ? mobile_start_trg : is_mouse_trg;
 		if(state > 10 && start_trg) {
 			mode = 1;
 			state = 0;
@@ -95,17 +106,22 @@ void draw()
 		}
 		break;
 	case 1:		// playing
-		boolean jump_trg = is_mobile_mode ? touch_tapped : is_mouse_trg;
+		boolean jump_trg = is_mobile_mode ? pad_a_trg : is_mouse_trg;
 		if(jump_trg == true) {
 			koma.jump(10);
 		}
 
 		// koma moving
-		if(!is_mobile_mode || touch_holding) {
-			float target_x = is_mobile_mode ? touch_x : mouseX;
-			float target_y = is_mobile_mode ? touch_y : mouseY;
-			float diffx = target_x - koma.getx();
-			float diffy = target_y - koma.gety();
+		if(is_mobile_mode) {
+			float mag = sqrt(stick_x * stick_x + stick_y * stick_y);
+			if(mag > 0.12) {
+				koma.addvx(stick_x * 0.10);
+				koma.addvy(stick_y * 0.10);
+			}
+		}
+		else {
+			float diffx = mouseX - koma.getx();
+			float diffy = mouseY - koma.gety();
 			float diffmin = 16;
 			if(abs(diffx) > diffmin) {
 				float addvx = 0.08;
@@ -147,8 +163,8 @@ void draw()
 		}
 		break;
 	}
-	touch_released = false;
-	touch_tapped = false;
+	pad_a_trg = false;
+	mobile_start_trg = false;
 
 	// boards
 	switch(mode) {
@@ -210,32 +226,64 @@ void draw()
 	}
 
 	// print score
-	print("score", 8, 16);
-	print(str(score), 80, 16);
+	textFont(uiFont, 16);
+	textAlign(LEFT);
+	printText("Score", 12, 28, false);
+	printText(str(score), 192, 28, false);
 
 	switch(mode) {
 	case 0:
+		printText("High Score", 12, 54, false);
+		printText(str(best_score), 192, 54, false);
+		drawKomaAscii(104);
 		if(boolean(state & 0x40)) {
-			print(is_mobile_mode ? "Tap to Start" : "Click to Start", 8, 16+48);
+			printText(is_mobile_mode ? "Press A to Start" : "Click to Start", 240, 340, true);
 		}
-		print("best score", 8, 16+16);
-		print(str(best_score), 80, 16+16);
 		break;
 	case 2:
 		if(boolean(state & 0x20)) {
-			print("GAME OVER!!!", 8, 16+48);
+			printText("GAME OVER!!!", 240, 248, true);
 		}
 		break;
 	}
 }
 
 
-void print(String c, int x, int y)
+void drawKomaAscii(int startY)
 {
+	textFont(asciiFont, 17);
+	textAlign(LEFT);
+	int artX = int((480 - textWidth(koma_art[1])) / 2);
+	int lineH = 18;
+	for(int i = 0; i < koma_art.length; i++) {
+		int y = startY + i * lineH;
+		fill(24, 24, 24);
+		text(koma_art[i], artX + 2, y + 2);
+		if(i < 3) {
+			fill(130, 245, 215);
+		}
+		else {
+			fill(255, 155, 180);
+		}
+		text(koma_art[i], artX, y);
+	}
+	textFont(uiFont, 16);
+}
+
+
+void printText(String c, int x, int y, boolean centered)
+{
+	if(javascript != null) {
+		javascript.drawCrispText(c, x, y, 16, centered);
+		return;
+	}
+	textFont(uiFont, 16);
+	textAlign(centered ? CENTER : LEFT);
 	fill(32, 32, 32);
-	text(c, x+1, y+1);
+	text(c, x + 2, y + 2);
 	fill(224, 224, 224);
-	text(c, x ,y);
+	text(c, x, y);
+	textAlign(LEFT);
 }
 
 // CKoma
@@ -385,7 +433,6 @@ class CPlate {
 
 	CPlate(float spdBase)
 	{
-
 		m_spdBase = spdBase;
 		reset();
 	}
@@ -406,7 +453,9 @@ class CPlate {
 		m_cy = y;
 		m_w = 128 + random(288);
 		m_h = 128 + random(288);
-		m_col = color(32 + random(224), 32 + random(224), 32 + random(224));
+		colorMode(HSB, 360, 100, 100);
+		m_col = color(random(360), 62 + random(28), 58 + random(28));
+		colorMode(RGB, 255);
 		float spd1 = m_spdBase + random(0.25);
 		float spd2 = random(0.25);
 		m_vx = -sin(rot) * (spd1 + spd2);
