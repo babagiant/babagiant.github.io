@@ -206,22 +206,7 @@ function getProcessingSketchId () { return 'koma'; }
 </script>
 
 		<script type="text/javascript">
-		var se_go = new buzz.sound( "./gameover", {
-		    formats: [ "mp3" ]
-		});
-		var se_falling = new buzz.sound( "./falling", {
-			preload: true,
-		    formats: [ "mp3" ]
-		});
 		var se_start = new buzz.sound( "./start", {
-			preload: true,
-		    formats: [ "mp3" ]
-		});
-		var se_jump = new buzz.sound( "./jump", {
-			preload: true,
-		    formats: [ "mp3" ]
-		});
-		var se_landing = new buzz.sound( "./landing", {
 			preload: true,
 		    formats: [ "mp3" ]
 		});
@@ -230,13 +215,12 @@ function getProcessingSketchId () { return 'koma'; }
 		    formats: [ "mp3" ]
 		});
 
-		// Low-latency Web Audio API engine for mobile & desktop
+		// Low-latency Web Audio API engine with pre-baked cached SE & gapless dual-track BGM
 		var AudioCtx = window.AudioContext || window.webkitAudioContext;
 		var audioCtx = null;
 		var audioBuffers = {};
 		var activeJumpSource = null;
-		var activeBgmSource = null;
-		var activeBgmGain = null;
+		var activeBgmState = null;
 
 		function ensureAudioContext() {
 			if (!AudioCtx) return null;
@@ -254,6 +238,38 @@ function getProcessingSketchId () { return 'koma'; }
 			return audioCtx;
 		}
 
+		var audioLoopBounds = {};
+		function detectLoopBounds(buf) {
+			var len = buf.length;
+			var sr = buf.sampleRate;
+			var chCount = buf.numberOfChannels;
+			var threshold = 0.0025;
+			var start = 0;
+			var end = len - 1;
+			outerStart:
+			for (var i = 0; i < len; i++) {
+				for (var c = 0; c < chCount; c++) {
+					if (Math.abs(buf.getChannelData(c)[i]) > threshold) {
+						start = i;
+						break outerStart;
+					}
+				}
+			}
+			outerEnd:
+			for (var j = len - 1; j >= start; j--) {
+				for (var c = 0; c < chCount; c++) {
+					if (Math.abs(buf.getChannelData(c)[j]) > threshold) {
+						end = j;
+						break outerEnd;
+					}
+				}
+			}
+			if (end <= start + sr * 0.2) {
+				return { start: 0, end: buf.duration };
+			}
+			return { start: start / sr, end: end / sr };
+		}
+
 		function loadAudioBuffer(name, url) {
 			if (!audioCtx) return;
 			try {
@@ -264,6 +280,9 @@ function getProcessingSketchId () { return 'koma'; }
 					if (xhr.status >= 200 && xhr.status < 300 && xhr.response && audioCtx) {
 						audioCtx.decodeAudioData(xhr.response.slice(0), function(buf) {
 							audioBuffers[name] = buf;
+							if (name === "bgm") {
+								audioLoopBounds["bgm"] = detectLoopBounds(buf);
+							}
 						}, function() {});
 					}
 				};
@@ -271,15 +290,399 @@ function getProcessingSketchId () { return 'koma'; }
 			} catch (e) {}
 		}
 
+		// Shared waveform & PCM buffer baking helpers (computed once, cached as AudioBuffers)
+		function wavePulse(phase, duty) {
+			var f = phase - Math.floor(phase);
+			return f < (duty || 0.5) ? 1 : -1;
+		}
+		function waveTriangle(phase) {
+			var f = phase - Math.floor(phase);
+			return 1 - 4 * Math.abs(f - 0.5);
+		}
+		function waveSaw(phase) {
+			var f = phase - Math.floor(phase);
+			return 2 * f - 1;
+		}
+		function expSweep(startHz, endHz, p) {
+			return startHz * Math.pow(endHz / startHz, p);
+		}
+		function bakeSoundBuffer(ctx, durationSec, sampleFn) {
+			var sr = ctx.sampleRate || 44100;
+			var len = Math.max(1, Math.floor(sr * durationSec));
+			var buf = ctx.createBuffer(1, len, sr);
+			var data = buf.getChannelData(0);
+			var state = { phase: 0, sr: sr };
+			for (var i = 0; i < len; i++) {
+				var t = i / sr;
+				var p = i / len;
+				var s = sampleFn(t, p, state);
+				data[i] = s > 1 ? 1 : (s < -1 ? -1 : s);
+			}
+			return buf;
+		}
+
+		function bakeAllSynthSEs(ctx) {
+			// Jump: airy rising analog synth pad (cohesive with missileHit / 303 drone)
+			audioBuffers["jump"] = bakeSoundBuffer(ctx, 0.28, function(t, p, st) {
+				var f = expSweep(176, 330, Math.pow(p, 0.8));
+				st.phase += f / st.sr;
+				st.p2 = (st.p2 || 0) + (f * 1.498) / st.sr; // warm fifth
+				st.p3 = (st.p3 || 0) + (f * 2.005) / st.sr; // detuned octave
+				var raw = waveSaw(st.phase) * 0.44 + waveTriangle(st.p2) * 0.34 + waveSaw(st.p3) * 0.22;
+				var cut = 260 + Math.sin(Math.min(1, p * 1.3) * Math.PI) * 680;
+				var g = Math.min(0.42, (2 * Math.PI * cut) / st.sr);
+				var inp = raw - 1.15 * (st.lp2 || 0);
+				st.lp1 = (st.lp1 || 0) + g * (inp - (st.lp1 || 0));
+				st.lp2 = (st.lp2 || 0) + g * (st.lp1 - (st.lp2 || 0));
+				var atk = t < 0.012 ? (t / 0.012) : 1;
+				var env = atk * Math.pow(1 - p, 1.55);
+				return Math.tanh(st.lp2 * 2.1) * env * 0.28;
+			});
+
+			// Landing: short grounded low triangle thud + crisp tap noise
+			audioBuffers["landing"] = bakeSoundBuffer(ctx, 0.075, function(t, p, st) {
+				var freq = expSweep(180, 58, p);
+				st.phase += freq / st.sr;
+				var body = waveTriangle(st.phase) * (1 - p) * (1 - p) * 0.36;
+				var click = t < 0.014 ? (Math.random() * 2 - 1) * (1 - t / 0.014) * 0.16 : 0;
+				return body + click;
+			});
+
+			// Falling: deep descending cosmic synth pad dissolving into the black hole
+			audioBuffers["falling"] = bakeSoundBuffer(ctx, 0.95, function(t, p, st) {
+				var f = expSweep(220, 62, Math.pow(p, 0.85));
+				st.phase += f / st.sr;
+				st.p2 = (st.p2 || 0) + (f * 1.498) / st.sr;
+				st.p3 = (st.p3 || 0) + (f * 0.5) / st.sr; // sub octave
+				var raw = waveSaw(st.phase) * 0.42 + waveSaw(st.p2) * 0.28 + waveTriangle(st.p3) * 0.34;
+				var cut = expSweep(780, 105, p);
+				var g = Math.min(0.42, (2 * Math.PI * cut) / st.sr);
+				var inp = raw - 1.25 * (st.lp2 || 0);
+				st.lp1 = (st.lp1 || 0) + g * (inp - (st.lp1 || 0));
+				st.lp2 = (st.lp2 || 0) + g * (st.lp1 - (st.lp2 || 0));
+				var atk = t < 0.025 ? (t / 0.025) : 1;
+				var env = atk * Math.pow(1 - p, 1.15);
+				return Math.tanh(st.lp2 * 2.3) * env * 0.30;
+			});
+
+			// Game Over: ~5.0s reverberant cosmic synth-pad echo tail (matches gameover.mp3 duration)
+			audioBuffers["gameover"] = (function() {
+				var sr = ctx.sampleRate || 44100;
+				var dur = 5.0;
+				var len = Math.floor(sr * dur);
+				var buf = ctx.createBuffer(1, len, sr);
+				var data = buf.getChannelData(0);
+				// 3 prime-length delay lines for spacious cavernous reverb tail
+				var d1Len = Math.floor(sr * 0.131);
+				var d2Len = Math.floor(sr * 0.197);
+				var d3Len = Math.floor(sr * 0.283);
+				var d1 = new Float32Array(d1Len);
+				var d2 = new Float32Array(d2Len);
+				var d3 = new Float32Array(d3Len);
+				var i1 = 0, i2 = 0, i3 = 0;
+				var ph1 = 0, ph2 = 0, ph3 = 0, ph4 = 0, ph5 = 0;
+				var lp1 = 0, lp2 = 0, revLp = 0;
+				for (var i = 0; i < len; i++) {
+					var t = i / sr;
+					var p = i / len;
+					// Dark cosmic Am(add9) pad slowly drifting slightly downward into silence
+					var drift = 1.0 - p * 0.035;
+					ph1 += (55.0 * drift) / sr;      // A1
+					ph2 += (82.41 * drift) / sr;     // E2
+					ph3 += (110.3 * drift) / sr;     // A2 detuned
+					ph4 += (130.81 * drift) / sr;    // C3
+					ph5 += (123.47 * drift) / sr;    // B2 cosmic add9 shimmer
+					var pad = waveTriangle(ph1) * 0.36
+						+ waveSaw(ph2) * 0.22
+						+ waveSaw(ph3) * 0.22
+						+ waveTriangle(ph4) * 0.16 * Math.pow(1 - p, 0.7)
+						+ Math.sin(2 * Math.PI * ph5) * 0.12 * Math.pow(1 - p, 1.3);
+					var cut = expSweep(520, 95, Math.pow(p, 0.75));
+					var g = Math.min(0.4, (2 * Math.PI * cut) / sr);
+					lp1 += g * (pad - lp1);
+					lp2 += g * (lp1 - lp2);
+					// Initial warm swell then long dissolution
+					var dryAtk = t < 0.08 ? (t / 0.08) : 1;
+					var dryEnv = dryAtk * Math.pow(1 - Math.min(1, t / 2.6), 1.8);
+					var dry = lp2 * dryEnv;
+					// Multi-tap damped reverb feedback network
+					var r1 = d1[i1];
+					var r2 = d2[i2];
+					var r3 = d3[i3];
+					var wet = (r1 + r2 + r3) * 0.333;
+					revLp = revLp * 0.86 + wet * 0.14;
+					d1[i1] = dry + revLp * 0.76;
+					d2[i2] = dry * 0.8 + r1 * 0.74;
+					d3[i3] = dry * 0.6 + r2 * 0.72;
+					if (++i1 >= d1Len) i1 = 0;
+					if (++i2 >= d2Len) i2 = 0;
+					if (++i3 >= d3Len) i3 = 0;
+					var tailFade = p > 0.82 ? (1 - (p - 0.82) / 0.18) : 1;
+					var out = Math.tanh((dry * 0.55 + wet * 0.85) * 2.1) * tailFade * 0.34;
+					data[i] = out;
+				}
+				return buf;
+			})();
+
+			// Small red shooting star spawn: airy breath-pad accent (9th 396Hz -> root 352Hz over 44Hz drone)
+			audioBuffers["missile"] = bakeSoundBuffer(ctx, 0.28, function(t, p, st) {
+				var f = expSweep(396.0, 352.0, p); // exact 9x -> 8x harmonic of 44Hz drone
+				st.phase += f / st.sr;
+				st.p2 = (st.p2 || 0) + (528.0) / st.sr; // steady 12x fifth shimmer
+				var pad = Math.sin(2 * Math.PI * st.phase) * 0.48 + waveTriangle(st.p2) * 0.28;
+				// Airy bandpass-like cosmic breath texture
+				var w = Math.random() * 2 - 1;
+				st.bpLp = (st.bpLp || 0) * 0.72 + w * 0.28;
+				st.bpHp = (st.bpHp || 0) * 0.90 + st.bpLp * 0.10;
+				var breath = (st.bpLp - st.bpHp) * 0.75;
+				var atk = p < 0.24 ? Math.pow(p / 0.24, 1.3) : 1.0;
+				var env = atk * Math.pow(1 - p, 1.5);
+				return (pad * 0.72 + breath * 0.45) * env * 0.15;
+			});
+
+			// Missile hit: heavy resonant analog gong strike (cohesive with 303 bass drone)
+			audioBuffers["missileHit"] = bakeSoundBuffer(ctx, 0.48, function(t, p, st) {
+				var f = expSweep(110, 74, Math.min(1, p * 2.2));
+				st.phase += f / st.sr;
+				st.p2 = (st.p2 || 0) + (f * 1.414) / st.sr;
+				st.p3 = (st.p3 || 0) + (f * 2.02) / st.sr;
+				var atk = t < 0.008 ? (t / 0.008) : 1;
+				var body = Math.sin(2 * Math.PI * st.phase) * 0.55
+					+ waveTriangle(st.p2) * 0.28 * Math.pow(1 - p, 1.4)
+					+ Math.sin(2 * Math.PI * st.p3) * 0.18 * Math.pow(1 - p, 1.8);
+				var env = atk * Math.pow(1 - p, 1.65);
+				return Math.tanh(body * 2.2) * env * 0.30;
+			});
+
+			// Missile hit resonance pad (pitched smoothly via playbackRate on combos)
+			audioBuffers["missileChime"] = bakeSoundBuffer(ctx, 0.62, function(t, p, st) {
+				var f1 = 176.0;
+				var f2 = 176.0 * 1.498; // fifth
+				var f3 = 176.0 * 2.006; // slightly detuned octave
+				st.phase += f1 / st.sr;
+				st.p2 = (st.p2 || 0) + f2 / st.sr;
+				st.p3 = (st.p3 || 0) + f3 / st.sr;
+				var raw = waveSaw(st.phase) * 0.45 + waveSaw(st.p2) * 0.32 + waveTriangle(st.p3) * 0.25;
+				// Warm 2-pole lowpass sweep for lush pad/gong bloom
+				var cut = 220 + Math.sin(Math.min(1, p * 1.8) * Math.PI) * 340;
+				var g = Math.min(0.4, (2 * Math.PI * cut) / st.sr);
+				st.lp1 = (st.lp1 || 0) + g * (raw - (st.lp1 || 0));
+				st.lp2 = (st.lp2 || 0) + g * (st.lp1 - (st.lp2 || 0));
+				var atk = t < 0.03 ? (t / 0.03) : 1;
+				var env = atk * Math.pow(1 - p, 1.45);
+				return Math.tanh(st.lp2 * 2.4) * env * 0.24;
+			});
+
+			// Large blue shooting star spawn: steady luminous maj9 crystal pad tuned to the bent 37Hz meteor drone
+			audioBuffers["meteor"] = bakeSoundBuffer(ctx, 0.72, function(t, p, st) {
+				var mRoot = 44.0 * Math.pow(2, -3 / 12); // raised +3 semitones (~37.0Hz base)
+				st.phase += (mRoot * 6.0) / st.sr;          // 6x (~222.0Hz)
+				st.p2 = (st.p2 || 0) + (mRoot * 9.0) / st.sr;   // 9x (~333.0Hz)
+				st.p3 = (st.p3 || 0) + (mRoot * 12.03) / st.sr; // 12x (~445.1Hz, chorus detune)
+				st.p4 = (st.p4 || 0) + (mRoot * 15.0) / st.sr;  // 15x (~555.0Hz, maj7 shimmer)
+				var pad = Math.sin(2 * Math.PI * st.phase) * 0.36
+					+ waveTriangle(st.p2) * 0.26
+					+ Math.sin(2 * Math.PI * st.p3) * 0.22
+					+ Math.sin(2 * Math.PI * st.p4) * 0.16 * Math.pow(1 - p, 0.6);
+				// Subtle airy cosmic breath layer
+				var w = Math.random() * 2 - 1;
+				st.bpLp = (st.bpLp || 0) * 0.76 + w * 0.24;
+				st.bpHp = (st.bpHp || 0) * 0.92 + st.bpLp * 0.08;
+				var breath = (st.bpLp - st.bpHp) * 0.55;
+				var cut = 460 + Math.sin(Math.min(1, p * 1.2) * Math.PI) * 980;
+				var g = Math.min(0.42, (2 * Math.PI * cut) / st.sr);
+				st.lp = (st.lp || 0) + g * ((pad + breath * 0.35) - (st.lp || 0));
+				var atk = p < 0.25 ? Math.pow(p / 0.25, 1.35) : 1.0;
+				var env = atk * Math.pow(1 - p, 1.25);
+				return Math.tanh(st.lp * 1.8) * env * 0.24;
+			});
+
+			// Meteor hit (777): heavy cosmic gong + analog pad bending smoothly UP 1 tone
+			audioBuffers["meteorHit"] = bakeSoundBuffer(ctx, 1.25, function(t, p, st) {
+				// Smooth S-curve pitch bend up 1 whole tone (+2 semitones: 88Hz -> 98.78Hz)
+				var bendDur = 1.0 / 2.25; // 1 full pulse cycle (~0.444s)
+				var bp = Math.min(1, t / bendDur);
+				var smoothBend = bp * bp * (3 - 2 * bp);
+				var base = expSweep(88.0, 88.0 * Math.pow(2, 2 / 12), smoothBend);
+				st.phase += base / st.sr;
+				st.p2 = (st.p2 || 0) + (base * 1.498) / st.sr; // warm fifth
+				st.p3 = (st.p3 || 0) + (base * 2.004) / st.sr; // octave
+				st.p4 = (st.p4 || 0) + (base * 2.996) / st.sr; // octave + fifth
+				var gong = Math.sin(2 * Math.PI * st.phase) * 0.46
+					+ waveTriangle(st.p2) * 0.28
+					+ waveSaw(st.p3) * 0.24
+					+ waveSaw(st.p4) * 0.16;
+				// Opening resonant lowpass pad bloom following the upward pitch bend
+				var bloom = Math.sin(Math.min(1, p * 1.35) * Math.PI);
+				var cut = 170 + bloom * 460;
+				var g = Math.min(0.42, (2 * Math.PI * cut) / st.sr);
+				var inp = gong - 1.35 * (st.lp2 || 0);
+				st.lp1 = (st.lp1 || 0) + g * (inp - (st.lp1 || 0));
+				st.lp2 = (st.lp2 || 0) + g * (st.lp1 - (st.lp2 || 0));
+				var atk = t < 0.014 ? (t / 0.014) : 1;
+				var env = atk * Math.pow(1 - p, 1.2);
+				return Math.tanh(st.lp2 * 2.5) * env * 0.33;
+			});
+		}
+
+		function midiToHz(m) {
+			return 440 * Math.pow(2, (m - 69) / 12);
+		}
+
+		function bake303Drone(ctx, targetHz) {
+			// Fat TB-303 style resonant saw/square bass drone (8.0s exact seamless loop, zero chords)
+			var sr = ctx.sampleRate || 44100;
+			var duration = 8.0;
+			var totalLen = Math.round(sr * duration);
+			var buf = ctx.createBuffer(1, totalLen, sr);
+			var data = buf.getChannelData(0);
+
+			// Exact integer-cycle deep bass pitch + slow 8s filter swell + subtle rhythmic pulse
+			var baseHz = Math.round(targetHz * duration) / duration;
+			var lfoHz = Math.round(0.125 * duration) / duration;
+			var pulseHz = Math.round(2.25 * duration) / duration;
+
+			var s1 = 0, s2 = 0, s3 = 0, s4 = 0;
+			var res = 2.45;
+			var warmup = Math.floor(sr * 0.25);
+
+			for (var n = -warmup; n < totalLen; n++) {
+				var i = (n + totalLen) % totalLen;
+				var t = i / sr;
+
+				var ph = baseHz * t;
+				var osc = waveSaw(ph) * 0.78 + wavePulse(ph, 0.5) * 0.22;
+
+				var slowSweep = 0.5 + 0.5 * Math.sin(2 * Math.PI * lfoHz * t);
+				var accent = Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * pulseHz * t), 3.0);
+				// Higher cutoff floor (155Hz) + gentle drive compensation keeps trough volume full
+				var cutoffHz = 155 + slowSweep * 155 + accent * 105;
+
+				var g = Math.min(0.45, (2 * Math.PI * cutoffHz) / sr);
+				var inp = osc - res * s4;
+				s1 += g * (inp - s1);
+				s2 += g * (s1 - s2);
+				s3 += g * (s2 - s3);
+				s4 += g * (s3 - s4);
+
+				if (n >= 0) {
+					var drive = 3.0 - slowSweep * 0.6;
+					data[n] = Math.tanh(s4 * drive) * 0.27;
+				}
+			}
+
+			return buf;
+		}
+
+		function bakeHighArpLoop(ctx) {
+			// Single-chord 8-note high pad arpeggio in 5:3 irregular phrasing (tuned to 44Hz 303 drone)
+			var sr = ctx.sampleRate || 44100;
+			var stepSec = 1.0 / 4.5; // 8-note phrase ~1.778s (locked to 2.25Hz drone)
+			var stepSamples = Math.round(sr * stepSec);
+			// 5-note rising phrase + 3-note turnaround using the same scale tones
+			var notes = [352, 528, 704, 792, 1056, 792, 528, 704];
+			var accents = [1.0, 0.72, 0.84, 0.78, 0.94, 1.0, 0.76, 0.86];
+			var totalLen = stepSamples * notes.length;
+			var buf = ctx.createBuffer(1, totalLen, sr);
+			var data = buf.getChannelData(0);
+
+			// Short delay buffer for soft overlapping pad tail + seamless loop wrap
+			var dLen = Math.floor(stepSamples * 1.5);
+			var delay = new Float32Array(dLen);
+			var di = 0;
+			var ph1 = 0, ph2 = 0;
+			var lp1 = 0, lp2 = 0;
+			var warmup = stepSamples * 3;
+
+			for (var n = -warmup; n < totalLen; n++) {
+				var i = (n + totalLen) % totalLen;
+				var stepIdx = Math.floor(i / stepSamples);
+				var pos = (i % stepSamples) / stepSamples;
+				var hz = notes[stepIdx];
+				ph1 += hz / sr;
+				ph2 += (hz * 1.004) / sr; // gentle detune for warm pad chorus
+				var raw = (Math.sin(2 * Math.PI * ph1) * 0.55 + waveTriangle(ph2) * 0.30 + waveSaw(ph1) * 0.15);
+				// Soft attack pad envelope (gentle swell & bloom, no hard pluck)
+				var atk = pos < 0.38 ? Math.pow(pos / 0.38, 1.4) : 1.0;
+				var rel = pos > 0.55 ? Math.pow((1.0 - pos) / 0.45, 1.3) : 1.0;
+				var env = atk * rel * accents[stepIdx];
+				var cut = 560 + env * 460;
+				var g = Math.min(0.4, (2 * Math.PI * cut) / sr);
+				lp1 += g * (raw - lp1);
+				lp2 += g * (lp1 - lp2);
+				var dry = lp2 * env;
+				var wet = delay[di];
+				delay[di] = dry + wet * 0.48;
+				if (++di >= dLen) di = 0;
+				if (n >= 0) {
+					data[n] = (dry * 0.65 + wet * 0.55) * 0.11;
+				}
+			}
+			return buf;
+		}
+
+		function bakeHighArp2Loop(ctx) {
+			// Second high arpeggio (+3 semitones up: lush cosmic Fm11 harmony) with glassy bell-pad timbre
+			var sr = ctx.sampleRate || 44100;
+			var stepSec = 1.0 / 4.5;
+			var stepSamples = Math.round(sr * stepSec);
+			var shift = Math.pow(2, 5 / 12); // +5 semitones up (perfect 4th)
+			// Irregular syncopated contour with 1st (idx 0) & 6th (idx 5) notes hushed
+			var baseNotes = [352, 1056, 704, 792, 528, 1056, 352, 792];
+			var accents = [0.32, 1.0, 0.82, 0.94, 0.88, 0.32, 0.80, 0.92];
+			var totalLen = stepSamples * baseNotes.length;
+			var buf = ctx.createBuffer(1, totalLen, sr);
+			var data = buf.getChannelData(0);
+
+			var dLen = Math.floor(stepSamples * 1.75);
+			var delay = new Float32Array(dLen);
+			var di = 0;
+			var ph1 = 0, ph2 = 0, ph3 = 0;
+			var lp1 = 0, lp2 = 0;
+			var warmup = stepSamples * 3;
+
+			for (var n = -warmup; n < totalLen; n++) {
+				var i = (n + totalLen) % totalLen;
+				var stepIdx = Math.floor(i / stepSamples);
+				var pos = (i % stepSamples) / stepSamples;
+				var hz = baseNotes[stepIdx] * shift;
+				ph1 += hz / sr;
+				ph2 += (hz * 2.002) / sr;  // glassy octave overtone
+				ph3 += (hz * 0.997) / sr;  // subtle shimmer detune
+				var raw = Math.sin(2 * Math.PI * ph1) * 0.56
+					+ Math.sin(2 * Math.PI * ph2) * 0.24
+					+ wavePulse(ph3, 0.15) * 0.20;
+				var atk = pos < 0.24 ? Math.pow(pos / 0.24, 1.3) : 1.0;
+				var rel = pos > 0.45 ? Math.pow((1.0 - pos) / 0.55, 1.4) : 1.0;
+				var env = atk * rel * accents[stepIdx];
+				var cut = 850 + env * 950;
+				var g = Math.min(0.42, (2 * Math.PI * cut) / sr);
+				lp1 += g * (raw - lp1);
+				lp2 += g * (lp1 - lp2);
+				var dry = lp2 * env;
+				var wet = delay[di];
+				delay[di] = dry + wet * 0.54;
+				if (++di >= dLen) di = 0;
+				if (n >= 0) {
+					data[n] = (dry * 0.58 + wet * 0.62) * 0.10;
+				}
+			}
+			return buf;
+		}
+
+		function bakeArpBgm(ctx) {
+			audioBuffers["bgmLow"] = bake303Drone(ctx, 44.0);
+			audioBuffers["bgmHighArp"] = bakeHighArpLoop(ctx);
+			audioBuffers["bgmHighArp2"] = bakeHighArp2Loop(ctx);
+		}
+
 		var buffersPreloaded = false;
 		function preloadAudioBuffers() {
 			if (buffersPreloaded || !audioCtx) return;
 			buffersPreloaded = true;
-			loadAudioBuffer("gameover", "./gameover.mp3");
-			loadAudioBuffer("falling", "./falling.mp3");
+			bakeAllSynthSEs(audioCtx);
+			bakeArpBgm(audioCtx);
 			loadAudioBuffer("start", "./start.mp3");
-			loadAudioBuffer("jump", "./jump.mp3");
-			loadAudioBuffer("landing", "./landing.mp3");
 			loadAudioBuffer("bgm", "./bgm.mp3");
 		}
 
@@ -300,7 +703,13 @@ function getProcessingSketchId () { return 'koma'; }
 		window.addEventListener("mousedown", unlockAudio, { passive: true });
 		ensureAudioContext();
 
-		function playWebAudioBuffer(name, volume, loop) {
+		function calcPanFromX(x) {
+			if (x === undefined || x === null || isNaN(x)) return 0;
+			var p = ((x - 240) / 240) * 0.85;
+			return Math.max(-0.9, Math.min(0.9, p));
+		}
+
+		function playWebAudioBuffer(name, volume, loop, playbackRate, delaySec, pan) {
 			var ctx = ensureAudioContext();
 			var buf = audioBuffers[name];
 			if (!ctx || !buf) return null;
@@ -308,11 +717,21 @@ function getProcessingSketchId () { return 'koma'; }
 				var src = ctx.createBufferSource();
 				src.buffer = buf;
 				src.loop = !!loop;
+				if (playbackRate && playbackRate !== 1) {
+					src.playbackRate.setValueAtTime(playbackRate, ctx.currentTime);
+				}
 				var gain = ctx.createGain();
 				gain.gain.setValueAtTime(volume, ctx.currentTime);
 				src.connect(gain);
-				gain.connect(ctx.destination);
-				src.start(0);
+				if (pan && Math.abs(pan) > 0.001 && ctx.createStereoPanner) {
+					var panner = ctx.createStereoPanner();
+					panner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), ctx.currentTime);
+					gain.connect(panner);
+					panner.connect(ctx.destination);
+				} else {
+					gain.connect(ctx.destination);
+				}
+				src.start(ctx.currentTime + (delaySec || 0));
 				return { source: src, gain: gain };
 			} catch (e) {
 				return null;
@@ -329,6 +748,19 @@ function getProcessingSketchId () { return 'koma'; }
 				node.source.stop(now + sec + 0.02);
 			} catch (e) {}
 		}
+		var debugNoFall = (function() {
+			var q = window.location.search || "";
+			return /[?&](?:nofall=1|debug=nofall|debug=1)(?:&|$)/i.test(q);
+		})();
+		var overdriveTimeScaleParam = (function() {
+			var q = window.location.search || "";
+			var m = q.match(/[?&]timescale=([0-9.]+)/i);
+			if (m) {
+				var v = parseFloat(m[1]);
+				if (!isNaN(v) && v > 0.01) return v;
+			}
+			return null;
+		})();
 		var isMobileDevice = (function() {
 			var q = window.location.search || "";
 			if (/[?&]mobile=1(?:&|$)/.test(q)) return true;
@@ -572,13 +1004,42 @@ function getProcessingSketchId () { return 'koma'; }
 			}
 			ctx.imageSmoothingEnabled = prevSmooth;
 		}
+		var desktopBound = false;
+		function bindDesktopControls(pjs) {
+			if (isMobileDevice || desktopBound) return;
+			var canvas = document.getElementById("koma");
+			if (!canvas) return;
+			desktopBound = true;
+			canvas.addEventListener("contextmenu", function(e) {
+				e.preventDefault();
+			});
+			canvas.addEventListener("mousedown", function(e) {
+				if (e.button === 2) {
+					e.preventDefault();
+					unlockAudio();
+					if (pjs.onPadBPress) pjs.onPadBPress();
+				}
+			});
+		}
 		var bound = false;
 		function bindJavascript() {
 			var pjs = Processing.getInstanceById("koma");
 			if(pjs != null) {
 				pjs.bindJavascript(this);
 				if (pjs.setMobileMode) pjs.setMobileMode(isMobileDevice);
+				if (pjs.setDebugNoFall) pjs.setDebugNoFall(debugNoFall);
+				if (debugNoFall) {
+					window.addEventListener("keydown", function(e) {
+						if ((e.key === "f" || e.key === "F") && !e.repeat) {
+							if (pjs.onDebugForceFall) pjs.onDebugForceFall();
+						}
+					});
+				}
+				if (overdriveTimeScaleParam !== null && pjs.setOverdriveTimeScale) {
+					pjs.setOverdriveTimeScale(overdriveTimeScaleParam);
+				}
 				bindMobileControls(pjs);
+				bindDesktopControls(pjs);
 				if (document.fonts && document.fonts.load) {
 					document.fonts.load('16px "Press Start 2P"').then(function() {
 						crispGlyphCache = {};
@@ -598,103 +1059,239 @@ function getProcessingSketchId () { return 'koma'; }
 			});
 		}
 		bindJavascript();
+		function bgmStop(fadeSec) {
+			if (!activeBgmState || !audioCtx) return;
+			var sec = fadeSec || 0.05;
+			try {
+				var now = audioCtx.currentTime;
+				var mg = activeBgmState.masterGain.gain;
+				mg.cancelScheduledValues(now);
+				mg.setValueAtTime(mg.value, now);
+				mg.linearRampToValueAtTime(0.0001, now + sec);
+				if (activeBgmState.mp3Src) activeBgmState.mp3Src.stop(now + sec + 0.02);
+				if (activeBgmState.lowSrc) activeBgmState.lowSrc.stop(now + sec + 0.02);
+				if (activeBgmState.highArpSrc) activeBgmState.highArpSrc.stop(now + sec + 0.02);
+				if (activeBgmState.highArp2Src) activeBgmState.highArp2Src.stop(now + sec + 0.02);
+			} catch (e) {}
+			activeBgmState = null;
+		}
+		function bgmPlay() {
+			bgmStop(0.03);
+			var ctx = ensureAudioContext();
+			if (!ctx || (!audioBuffers["bgm"] && !audioBuffers["bgmLow"])) {
+				try { bgm.stop().loop().setVolume(80).play(); } catch (e) {}
+				return;
+			}
+			try {
+				var now = ctx.currentTime + 0.01;
+				var masterGain = ctx.createGain();
+				masterGain.gain.setValueAtTime(0.9, now);
+				masterGain.connect(ctx.destination);
+
+				// Main MP3 BGM with auto-trimmed gapless loop points
+				var mp3Src = null;
+				var mp3Gain = null;
+				if (audioBuffers["bgm"]) {
+					mp3Src = ctx.createBufferSource();
+					mp3Src.buffer = audioBuffers["bgm"];
+					mp3Src.loop = true;
+					var bounds = audioLoopBounds["bgm"];
+					if (bounds) {
+						mp3Src.loopStart = bounds.start;
+						mp3Src.loopEnd = bounds.end;
+					}
+					mp3Gain = ctx.createGain();
+					mp3Gain.gain.setValueAtTime(0.75, now);
+					mp3Src.connect(mp3Gain);
+					mp3Gain.connect(masterGain);
+					mp3Src.start(now, bounds ? bounds.start : 0);
+				}
+
+				// Single TB-303 drone with live pitch bend (meteor) & jump-height highpass filter
+				var lowSrc = null;
+				var lowFilter = null;
+				var lowGain = null;
+				if (audioBuffers["bgmLow"]) {
+					lowFilter = ctx.createBiquadFilter();
+					lowFilter.type = "highpass";
+					lowFilter.frequency.setValueAtTime(20, now);
+					lowFilter.Q.setValueAtTime(0.7, now);
+					lowGain = ctx.createGain();
+					lowGain.gain.setValueAtTime(0.85, now);
+					lowFilter.connect(lowGain);
+					lowGain.connect(masterGain);
+
+					lowSrc = ctx.createBufferSource();
+					lowSrc.buffer = audioBuffers["bgmLow"];
+					lowSrc.loop = true;
+					lowSrc.playbackRate.setValueAtTime(1.0, now);
+					lowSrc.connect(lowFilter);
+					lowSrc.start(now);
+				}
+
+				// Single-chord 8-note high pad arpeggio (starts muted; fades in past target score)
+				var highArpSrc = null;
+				var highArpGain = null;
+				if (audioBuffers["bgmHighArp"]) {
+					highArpSrc = ctx.createBufferSource();
+					highArpSrc.buffer = audioBuffers["bgmHighArp"];
+					highArpSrc.loop = true;
+					highArpGain = ctx.createGain();
+					highArpGain.gain.setValueAtTime(0.0, now);
+					highArpSrc.connect(highArpGain);
+					highArpGain.connect(masterGain);
+					highArpSrc.start(now);
+				}
+
+				// Second high crystalline arpeggio (+3 semitones, fades in smoothly over 32s)
+				var highArp2Src = null;
+				var highArp2Gain = null;
+				if (audioBuffers["bgmHighArp2"]) {
+					highArp2Src = ctx.createBufferSource();
+					highArp2Src.buffer = audioBuffers["bgmHighArp2"];
+					highArp2Src.loop = true;
+					highArp2Gain = ctx.createGain();
+					highArp2Gain.gain.setValueAtTime(0.0, now);
+					highArp2Src.connect(highArp2Gain);
+					highArp2Gain.connect(masterGain);
+					highArp2Src.start(now);
+				}
+
+				activeBgmState = {
+					mp3Src: mp3Src,
+					mp3Gain: mp3Gain,
+					mp3FadedOut: false,
+					lowSrc: lowSrc,
+					highArpSrc: highArpSrc,
+					highArpGain: highArpGain,
+					highArpActive: false,
+					highArp2Src: highArp2Src,
+					highArp2Gain: highArp2Gain,
+					meteorActive: false,
+					bendStartRate: 1.0,
+					bendTargetRate: 1.0,
+					bendStartTime: now,
+					bendDuration: 0,
+					lowFilter: lowFilter,
+					lowGain: lowGain,
+					masterGain: masterGain
+				};
+			} catch (e) {}
+		}
+		var METEOR_BEND_RATE = Math.pow(2, -3 / 12); // minor 3rd down (~0.8409)
+		var METEOR_BEND_SEC = 2.0;
+		function getCurrentBendRate(st, now) {
+			if (!st || st.bendDuration <= 0) return st ? st.bendTargetRate : 1.0;
+			var p = Math.max(0, Math.min(1, (now - st.bendStartTime) / st.bendDuration));
+			return st.bendStartRate + (st.bendTargetRate - st.bendStartRate) * p;
+		}
+		function setBgmMeteorActive(isActive) {
+			if (!activeBgmState || !activeBgmState.lowSrc || !audioCtx) return;
+			var active = !!isActive;
+			if (activeBgmState.meteorActive === active) return;
+			activeBgmState.meteorActive = active;
+			try {
+				var now = audioCtx.currentTime;
+				var curRate = getCurrentBendRate(activeBgmState, now);
+				var targetRate = active ? METEOR_BEND_RATE : 1.0;
+				var fullSpan = 1.0 - METEOR_BEND_RATE;
+				var remSec = Math.max(0.02, METEOR_BEND_SEC * (Math.abs(targetRate - curRate) / fullSpan));
+				var param = activeBgmState.lowSrc.playbackRate;
+				param.cancelScheduledValues(now);
+				param.setValueAtTime(curRate, now);
+				param.linearRampToValueAtTime(targetRate, now + remSec);
+				activeBgmState.bendStartRate = curRate;
+				activeBgmState.bendTargetRate = targetRate;
+				activeBgmState.bendStartTime = now;
+				activeBgmState.bendDuration = remSec;
+			} catch (e) {}
+		}
+		function setBgmHighArpActive(isActive) {
+			if (!activeBgmState || !activeBgmState.highArpGain || !audioCtx) return;
+			var active = !!isActive;
+			if (activeBgmState.highArpActive === active) return;
+			activeBgmState.highArpActive = active;
+			try {
+				var now = audioCtx.currentTime;
+				activeBgmState.highArpGain.gain.setTargetAtTime(active ? 0.68 : 0.0, now, active ? 1.1 : 0.35);
+			} catch (e) {}
+		}
+		function setBgmHighArp2Level(level) {
+			if (!activeBgmState || !activeBgmState.highArp2Gain || !audioCtx) return;
+			try {
+				var now = audioCtx.currentTime;
+				var lv = Math.max(0, Math.min(1, level || 0));
+				activeBgmState.highArp2Gain.gain.setTargetAtTime(lv * 0.62, now, 0.08);
+			} catch (e) {}
+		}
+		function setBgmMp3FadedOut(shouldFade) {
+			if (!activeBgmState || !audioCtx) return;
+			var faded = !!shouldFade;
+			if (activeBgmState.mp3FadedOut === faded) return;
+			activeBgmState.mp3FadedOut = faded;
+			try {
+				var now = audioCtx.currentTime;
+				if (activeBgmState.mp3Gain) {
+					activeBgmState.mp3Gain.gain.setTargetAtTime(faded ? 0.0 : 0.75, now, faded ? 1.4 : 0.4);
+				}
+				if (activeBgmState.lowGain) {
+					activeBgmState.lowGain.gain.setTargetAtTime(faded ? 0.0 : 0.85, now, faded ? 1.4 : 0.4);
+				}
+			} catch (e) {}
+		}
+		function setBgmHeight(z) {
+			if (!activeBgmState || !activeBgmState.lowFilter || !audioCtx) return;
+			if (activeBgmState.mp3FadedOut) return;
+			try {
+				var now = audioCtx.currentTime;
+				var norm = Math.max(0, Math.min(1, (z || 0) / 180));
+				var hpFreq = 20 + norm * norm * 560;
+				var lVol = 0.85 * (1 - norm * 0.75);
+				activeBgmState.lowFilter.frequency.setTargetAtTime(hpFreq, now, 0.035);
+				activeBgmState.lowGain.gain.setTargetAtTime(lVol, now, 0.035);
+			} catch (e) {}
+		}
+		function bgmFadeOut(fadeSec) {
+			bgmStop(fadeSec || 2.0);
+		}
 		function sePlayFalling() {
 			fadeOutNode(activeJumpSource, 0.03);
 			activeJumpSource = null;
-			fadeOutNode(activeBgmSource, 0.05);
-			activeBgmSource = null;
-			if (!playWebAudioBuffer("falling", 1.0, false)) {
-				try {
-					se_jump.fadeOut(20);
-					bgm.fadeOut(20);
-					se_falling.play();
-				} catch (e) {}
-			}
+			bgmStop(0.06);
+			playWebAudioBuffer("falling", 1.0, false);
 		}
 		function sePlayGameover() {
-			if (!playWebAudioBuffer("gameover", 1.0, false)) {
-				try { se_go.play(); } catch (e) {}
-			}
+			playWebAudioBuffer("gameover", 1.0, false);
 		}
 		function sePlayStart() {
 			if (!playWebAudioBuffer("start", 1.0, false)) {
 				try { se_start.play(); } catch (e) {}
 			}
 		}
-		function sePlayJump() {
+		function sePlayJump(x) {
 			fadeOutNode(activeJumpSource, 0.02);
-			activeJumpSource = playWebAudioBuffer("jump", 0.6, false);
-			if (!activeJumpSource) {
-				try { se_jump.setVolume(60).stop().play(); } catch (e) {}
-			}
+			activeJumpSource = playWebAudioBuffer("jump", 1.0, false, 1, 0, calcPanFromX(x));
 		}
-		function sePlayLanding() {
+		function sePlayLanding(volume, x) {
 			fadeOutNode(activeJumpSource, 0.02);
 			activeJumpSource = null;
-			if (!playWebAudioBuffer("landing", 1.0, false)) {
-				try {
-					se_jump.fadeOut(20);
-					se_landing.stop().play();
-				} catch (e) {}
-			}
+			var vol = (volume !== undefined) ? Math.max(0.05, Math.min(1.0, volume)) : 1.0;
+			playWebAudioBuffer("landing", vol, false, 1, 0, calcPanFromX(x));
 		}
-		function bgmPlay() {
-			fadeOutNode(activeBgmSource, 0.03);
-			activeBgmSource = playWebAudioBuffer("bgm", 0.8, true);
-			if (!activeBgmSource) {
-				try { bgm.stop().loop().setVolume(80).play(); } catch (e) {}
-			}
+		function sePlayMissile(x) {
+			playWebAudioBuffer("missile", 1.0, false, 1, 0, calcPanFromX(x));
 		}
-		function sePlayMissile() {
-			var ctx = ensureAudioContext();
-			if (!ctx) return;
-			try {
-				var now = ctx.currentTime;
-				var osc = ctx.createOscillator();
-				var gain = ctx.createGain();
-				osc.type = "square";
-				osc.frequency.setValueAtTime(520, now);
-				osc.frequency.exponentialRampToValueAtTime(190, now + 0.09);
-				gain.gain.setValueAtTime(0.12, now);
-				gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-				osc.connect(gain);
-				gain.connect(ctx.destination);
-				osc.start(now);
-				osc.stop(now + 0.1);
-			} catch (e) {}
+		function sePlayMissileHit(combo, x) {
+			var pan = calcPanFromX(x);
+			playWebAudioBuffer("missileHit", 1.0, false, 1, 0, pan);
+			var rate = Math.pow(1.12246, Math.min((combo || 1) - 1, 10));
+			playWebAudioBuffer("missileChime", 1.0, false, rate, 0.025, pan);
 		}
-		function sePlayMissileHit(combo) {
-			var ctx = ensureAudioContext();
-			if (!ctx) return;
-			try {
-				var now = ctx.currentTime;
-				// Punchy impact thump
-				var osc1 = ctx.createOscillator();
-				var g1 = ctx.createGain();
-				osc1.type = "sawtooth";
-				osc1.frequency.setValueAtTime(180, now);
-				osc1.frequency.exponentialRampToValueAtTime(48, now + 0.12);
-				g1.gain.setValueAtTime(0.22, now);
-				g1.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-				osc1.connect(g1);
-				g1.connect(ctx.destination);
-				osc1.start(now);
-				osc1.stop(now + 0.14);
-
-				// Pitch-rising score/combo chime
-				var osc2 = ctx.createOscillator();
-				var g2 = ctx.createGain();
-				var baseFreq = 523.25 * Math.pow(1.12246, Math.min((combo || 1) - 1, 10));
-				osc2.type = "square";
-				osc2.frequency.setValueAtTime(baseFreq, now + 0.03);
-				osc2.frequency.setValueAtTime(baseFreq * 1.5, now + 0.09);
-				g2.gain.setValueAtTime(0.14, now + 0.03);
-				g2.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
-				osc2.connect(g2);
-				g2.connect(ctx.destination);
-				osc2.start(now + 0.03);
-				osc2.stop(now + 0.2);
-			} catch (e) {}
+		function sePlayMeteor(x) {
+			playWebAudioBuffer("meteor", 1.0, false, 1, 0, calcPanFromX(x));
+		}
+		function sePlayMeteorHit(x) {
+			playWebAudioBuffer("meteorHit", 1.0, false, 1, 0, calcPanFromX(x));
 		}
 		</script>
 	</head>
