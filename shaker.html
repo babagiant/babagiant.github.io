@@ -222,14 +222,13 @@
       <button id="btn-metaball" type="button" class="btn active">メタボール: ON</button>
       <button id="btn-blur" type="button" class="btn">ブラー: OFF</button>
       <button id="btn-alpha" type="button" class="btn">透過: OFF</button>
-      <button id="btn-fast" type="button" class="btn">FAST: OFF</button>
       <button id="btn-theme" type="button" class="btn">色を変更</button>
     </div>
 
     <!-- 製品用HUD（タップでフェードイン・5秒無操作でフェードアウト） -->
     <div id="hud-prod" class="hud-prod">
       <div class="prod-left-col">
-        <button id="btn-prod-fast" type="button" class="prod-btn prod-sensor" aria-pressed="false">FAST</button>
+        <button id="btn-prod-invert" type="button" class="prod-btn prod-sensor" aria-pressed="false">INVERT</button>
         <button id="btn-prod-sensor" type="button" class="prod-btn prod-sensor" aria-pressed="false">SENSOR</button>
       </div>
       <button id="btn-prod-theme" type="button" class="prod-btn prod-theme" aria-label="Change color theme">
@@ -283,11 +282,10 @@
       const btnMetaball = document.getElementById('btn-metaball');
       const btnBlur = document.getElementById('btn-blur');
       const btnAlpha = document.getElementById('btn-alpha');
-      const btnFast = document.getElementById('btn-fast');
       const btnTheme = document.getElementById('btn-theme');
 
       const hudProd = document.getElementById('hud-prod');
-      const btnProdFast = document.getElementById('btn-prod-fast');
+      const btnProdInvert = document.getElementById('btn-prod-invert');
       const btnProdSensor = document.getElementById('btn-prod-sensor');
       const btnProdTheme = document.getElementById('btn-prod-theme');
       const themeHalfOil = document.getElementById('theme-half-oil');
@@ -476,7 +474,6 @@
       let metaballEnabled = true;  // 初期値 ON（OFFで粒子円表示）
       let blurEnabled = false;     // 初期値 OFF
       let transparentOil = false;  // 初期値 OFF
-      let fastBuoyancy = false;    // FASTボタン（ONで浮力・移動速度をさらに高速化）
       let uiVisible = true;        // デバッグHUD内の表示切替
       let wavePhase = 0.7;         // 個別揺らぎ・シェイク用位相
       let plumePhase = 1.6;        // 反転プルーム用位相（反転中はほぼ固定して山と谷を維持）
@@ -589,9 +586,9 @@
         for (let k = 0; k < TOTAL_POOL; k++) {
           const id = idxArr[k];
           const c = Math.min(cols - 1, Math.floor((k / TOTAL_POOL) * cols));
-          const r = (k * 7 + ((Math.random() * rows) | 0)) % rows;
-          pDispX[id] = clamp((c + 0.12 + Math.random() * 0.76) / cols, 0.02, 0.98);
-          pDispY[id] = clamp((r + 0.12 + Math.random() * 0.76) / rows, 0.02, 0.98);
+          const r = k % rows;
+          pDispX[id] = clamp((c + 0.15 + Math.random() * 0.70) / cols, 0.03, 0.97);
+          pDispY[id] = clamp((r + 0.15 + Math.random() * 0.70) / rows, 0.03, 0.97);
         }
       }
 
@@ -1044,21 +1041,23 @@
       // Android等（許可ダイアログ不要端末）は起動時に裏でセンサー待受を開始し、実データが届けば自動でON点灯
       enableSensors(false, true);
 
-      function toggleFastBuoyancy() {
-        fastBuoyancy = !fastBuoyancy;
-        btnProdFast.classList.toggle('on', fastBuoyancy);
-        btnProdFast.setAttribute('aria-pressed', fastBuoyancy ? 'true' : 'false');
-        if (btnFast) {
-          btnFast.textContent = fastBuoyancy ? 'FAST: ON' : 'FAST: OFF';
-          btnFast.classList.toggle('active', fastBuoyancy);
+      function toggleInvertGravity() {
+        invertGravity = !invertGravity;
+        gx = -gx;
+        gy = -gy;
+        refreshPlumePattern();
+        btnProdInvert.classList.toggle('on', invertGravity);
+        btnProdInvert.setAttribute('aria-pressed', invertGravity ? 'true' : 'false');
+        if (btnInvert) {
+          btnInvert.classList.toggle('active', invertGravity);
         }
       }
 
       // 製品用HUDボタン操作
-      btnProdFast.addEventListener('click', (e) => {
+      btnProdInvert.addEventListener('click', (e) => {
         e.stopPropagation();
         showProdHud();
-        toggleFastBuoyancy();
+        toggleInvertGravity();
       });
 
       btnProdSensor.addEventListener('click', (e) => {
@@ -1117,11 +1116,7 @@
 
       btnInvert.addEventListener('click', () => {
         onUserGesture();
-        invertGravity = !invertGravity;
-        gx = -gx;
-        gy = -gy;
-        refreshPlumePattern();
-        btnInvert.classList.toggle('active', invertGravity);
+        toggleInvertGravity();
       });
 
       btnMetaball.addEventListener('click', () => {
@@ -1145,11 +1140,6 @@
         transparentOil = !transparentOil;
         btnAlpha.textContent = transparentOil ? '透過: ON' : '透過: OFF';
         btnAlpha.classList.toggle('active', transparentOil);
-      });
-
-      btnFast.addEventListener('click', () => {
-        onUserGesture();
-        toggleFastBuoyancy();
       });
 
       btnTheme.addEventListener('click', () => {
@@ -1304,9 +1294,9 @@
           }
         }
 
-        // 近距離での穏やかな背景圧（通常・FAST共通で高浮力時の潰れを抑え、乳化中は微分散を助ける）
+        // 近距離での穏やかな背景圧（高浮力時の潰れを抑え、乳化中は均等な微分散を助ける）
         if (firstIter && dist < sumR * 1.08) {
-          const press = (48 + avgHeat * 34) * (1 - dist / (sumR * 1.08)) * subDt;
+          const press = (48 + avgHeat * 42 + shakeDispersion * 38) * (1 - dist / (sumR * 1.08)) * subDt;
           pVx[a] -= nx * press;
           pVy[a] -= ny * press;
           pVx[b] += nx * press;
@@ -1340,7 +1330,8 @@
         if (shakeActiveTimer > 0) {
           shakeActiveTimer = Math.max(0, shakeActiveTimer - dt);
         } else if (shakeDispersion > 0) {
-          shakeDispersion = Math.max(0, shakeDispersion - dt * 2.8);
+          // 乳化明けする前までは粒子を画面内に均等に保つため緩やかに減衰
+          shakeDispersion = Math.max(0, shakeDispersion - dt * 0.38);
         }
         plumePhase += dt * 0.10;
 
@@ -1357,7 +1348,7 @@
 
             if (lev > onThresh && pActive[cid] === 0 && (s === 0 || pActive[cid - 1] === 1)) {
               spawnChild(i, cid, i * 2.39996 + wavePhase + SPLIT_ANG[s], s);
-            } else if (lev < offThresh && pActive[cid] === 1 && pMerging[cid] === 0) {
+            } else if (lev < offThresh && pActive[cid] === 1 && pMerging[cid] === 0 && shakeDispersion < 0.32) {
               if (pMergeDelay[cid] > 0) {
                 pMergeDelay[cid] -= dt;
               } else {
@@ -1432,9 +1423,9 @@
         frameMaxHeat = maxHeat;
         frameAvgHeat = activeCnt > 0 ? heatSum / activeCnt : 0;
 
-        // シェイク状態に連動した水＆油の中間色寄せ補間値（シェイク停止後は程よい速度で元の色へ戻す）
-        const targetColorMix = clamp(shakeDispersion * 1.05, 0, 1);
-        shakeColorMix += (targetColorMix - shakeColorMix) * Math.min(1, dt * (targetColorMix > shakeColorMix ? 9.0 : 2.2));
+        // シェイク状態に連動した水＆油の中間色寄せ補間値（停止後は粒子が均等に散った状態が見えやすいよう先に色を戻す）
+        const targetColorMix = shakeActiveTimer > 0 ? clamp(shakeDispersion * 1.05, 0, 1) : 0;
+        shakeColorMix += (targetColorMix - shakeColorMix) * Math.min(1, dt * (targetColorMix > shakeColorMix ? 9.0 : 1.7));
 
         const invertDepth = clamp((avgOilV + 0.28) / 0.78, 0, 1);
         if (prevInvertDepth < 0.25 && invertDepth > 0.50) {
@@ -1446,7 +1437,7 @@
         const PBD_ITERS = 5;
         const subDt = dt / SUBSTEPS;
         const invCell = 1 / cellSize;
-        const maxV = fastBuoyancy ? 1400 : 1050;
+        const maxV = 1050;
         const maxV2 = maxV * maxV;
 
         const tearEase = 1.0 - invertDepth * 0.70;
@@ -1492,10 +1483,10 @@
               }
             }
 
-            // シェイク中のみ浮力を強く抑え、シェイクを止めたら早めに浮力が戻って気持ちよく分離を開始する
+            // 乳化中〜乳化明け前までは浮力を強く抑え、画面内に均等に漂わせてから滑らかに再分離へ移行
             const heat = pHeat[i];
-            const heatBuoyEase = 0.28 + 0.72 * Math.pow(clamp(1 - heat, 0, 1), 1.25);
-            const shakeBuoyEase = 1 - shakeDispersion * 0.96;
+            const heatBuoyEase = 0.06 + 0.94 * Math.pow(clamp(1 - heat, 0, 1), 1.9);
+            const shakeBuoyEase = Math.pow(clamp(1 - shakeDispersion, 0, 1), 1.6);
             const emulDamp = heatBuoyEase * shakeBuoyEase;
             const rx = pX[i] - cxMid;
             const ry = pY[i] - cyMid;
@@ -1512,7 +1503,7 @@
             // 2. 反転時のちぎれ（レイリー・テイラー不安定性）
             let plumeMod = 1.0;
             let lateralFlow = 0;
-            if (invertDepth > 0.02 && emulDamp > 0.22) {
+            if (invertDepth > 0.02 && emulDamp > 0.25 && shakeDispersion < 0.25 && frameAvgHeat < 0.32) {
               const w1 = Math.sin(u * Math.PI * 2.35 + plumePhase);
               const w2 = Math.cos(u * Math.PI * 4.10 - plumePhase * 0.7);
               const riseZone = clamp((v + 0.58) / 0.58, 0, 1);
@@ -1525,20 +1516,18 @@
               lateralFlow = (gatherU * 155 + wander * 92) * invertDepth * riseZone * emulDamp;
             }
 
-            const baseBuoy = 804; // 以前のFAST設定値（335 * 2.4）を新デフォルトに
-            const fastBuoyBias = fastBuoyancy ? 1.9 : 1.0;
-            const buoyAcc = baseBuoy * fastBuoyBias * gMag * sizeBuoy * clusterMod * indRand * plumeMod * emulDamp;
-            const fastLatBias = fastBuoyancy ? 1.35 : 1.0;
-            pVx[i] += (-gDirX * buoyAcc + perpX * lateralFlow * fastLatBias) * subDt;
-            pVy[i] += (-gDirY * buoyAcc + perpY * lateralFlow * fastLatBias) * subDt;
+            const baseBuoy = 804;
+            const buoyAcc = baseBuoy * gMag * sizeBuoy * clusterMod * indRand * plumeMod * emulDamp;
+            pVx[i] += (-gDirX * buoyAcc + perpX * lateralFlow) * subDt;
+            pVy[i] += (-gDirY * buoyAcc + perpY * lateralFlow) * subDt;
 
-            // シェイク分散フェイク表現：シェイクで細かくなった粒子を画面全体に均一に散らす（中央団子化を防止）
+            // シェイク分散〜乳化明け前まで粒子を画面全体に均等に保持（中央への偏り・団子化を防止）
             if (shakeDispersion > 0.01 && heat > 0.08) {
-              const dispWeight = shakeDispersion * clamp((heat - 0.06) / 0.32, 0, 1);
+              const dispWeight = shakeDispersion * clamp((heat - 0.06) / 0.28, 0, 1);
               const swirlAmp = basePhysR * 1.8;
               const targetX = simMinX + pDispX[i] * simW + Math.cos(wavePhase * pFreq[i] * 1.6 + pPhase[i]) * swirlAmp;
               const targetY = simMinY + pDispY[i] * simH + Math.sin(wavePhase * pFreq[i] * 1.4 - pPhase[i]) * swirlAmp;
-              const pullK = (shakeActiveTimer > 0 ? 6.5 : 1.5) * dispWeight;
+              const pullK = (shakeActiveTimer > 0 ? 6.5 : 2.6) * dispWeight;
               pVx[i] += (targetX - pX[i]) * pullK * subDt;
               pVy[i] += (targetY - pY[i]) * pullK * subDt;
             }
