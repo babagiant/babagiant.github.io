@@ -687,20 +687,30 @@ function getProcessingSketchId () { return 'koma'; }
 		}
 
 		// Unlock AudioContext on first user gesture (essential for iOS/Android low-latency playback)
+		var audioUnlocked = false;
 		function unlockAudio() {
 			var ctx = ensureAudioContext();
-			if (ctx && ctx.state === "running") {
-				try {
+			if (!ctx) return;
+			try {
+				if (ctx.state === "suspended") {
+					ctx.resume();
+				}
+				if (!audioUnlocked) {
 					var b = ctx.createBuffer(1, 1, 22050);
 					var s = ctx.createBufferSource();
 					s.buffer = b;
 					s.connect(ctx.destination);
 					s.start(0);
-				} catch (e) {}
-			}
+					if (ctx.state === "running") {
+						audioUnlocked = true;
+					}
+				}
+			} catch (e) {}
 		}
-		window.addEventListener("touchstart", unlockAudio, { passive: true });
-		window.addEventListener("mousedown", unlockAudio, { passive: true });
+		window.addEventListener("touchstart", unlockAudio, { passive: true, capture: true });
+		window.addEventListener("touchend", unlockAudio, { passive: true, capture: true });
+		window.addEventListener("pointerdown", unlockAudio, { passive: true, capture: true });
+		window.addEventListener("mousedown", unlockAudio, { passive: true, capture: true });
 		ensureAudioContext();
 
 		function calcPanFromX(x) {
@@ -793,15 +803,18 @@ function getProcessingSketchId () { return 'koma'; }
 			var lastTouchTime = 0;
 			canvas.addEventListener("touchstart", function(e) {
 				lastTouchTime = Date.now();
+				unlockAudio();
 				e.preventDefault();
 			}, { passive: false });
 			canvas.addEventListener("touchend", function(e) {
 				lastTouchTime = Date.now();
+				unlockAudio();
 				e.preventDefault();
 				if (pjs.onCanvasTap) pjs.onCanvasTap();
 			}, { passive: false });
 			canvas.addEventListener("mousedown", function(e) {
 				if (Date.now() - lastTouchTime < 500) return;
+				unlockAudio();
 				if (pjs.onCanvasTap) pjs.onCanvasTap();
 			});
 
@@ -891,6 +904,7 @@ function getProcessingSketchId () { return 'koma'; }
 			var btnATouchId = null;
 			btnA.addEventListener("touchstart", function(e) {
 				lastTouchTime = Date.now();
+				unlockAudio();
 				e.preventDefault();
 				var t = e.changedTouches[0];
 				if (t) btnATouchId = t.identifier;
@@ -898,6 +912,7 @@ function getProcessingSketchId () { return 'koma'; }
 				if (pjs.onPadAPress) pjs.onPadAPress();
 			}, { passive: false });
 			function onBtnAEnd(e) {
+				unlockAudio();
 				for (var i = 0; i < e.changedTouches.length; i++) {
 					if (btnATouchId === null || e.changedTouches[i].identifier === btnATouchId) {
 						btnATouchId = null;
@@ -910,6 +925,7 @@ function getProcessingSketchId () { return 'koma'; }
 			btnA.addEventListener("touchcancel", onBtnAEnd, { passive: false });
 			btnA.addEventListener("mousedown", function(e) {
 				if (Date.now() - lastTouchTime < 500) return;
+				unlockAudio();
 				e.preventDefault();
 				btnA.classList.add("is-pressed");
 				if (pjs.onPadAPress) pjs.onPadAPress();
@@ -1048,7 +1064,7 @@ function getProcessingSketchId () { return 'koma'; }
 				}
 				bound = true;
 			}
-			if(!bound) setTimeout(bindJavascript, 250);
+			if(!bound) setTimeout(bindJavascript, 30);
 		}
 		if (document.fonts && document.fonts.load) {
 			document.fonts.load('16px "Press Start 2P"');
