@@ -12,6 +12,7 @@ boolean debug_force_fall_trg = false;
 boolean is_mouse_trg = false;
 boolean is_mouse_pressed_pre = false;
 boolean is_mobile_mode = false;
+boolean mode_synced = false;
 float stick_x = 0;
 float stick_y = 0;
 boolean pad_a_trg = false;
@@ -85,6 +86,7 @@ void setOverdriveTimeScale(float s)
 void setMobileMode(boolean m)
 {
 	is_mobile_mode = m;
+	mode_synced = true;
 }
 
 void setStickInput(float x, float y)
@@ -403,10 +405,12 @@ void draw()
 		printText("High Score", 12, 54, false);
 		printText(str(best_score), 192, 54, false);
 		drawKomaAscii(104);
-		if(boolean(state & 0x40)) {
-			printText(is_mobile_mode ? "Press A to Start" : "Click to Start", 240, 340, true);
+		if(mode_synced) {
+			if(boolean(state & 0x40)) {
+				printText(is_mobile_mode ? "Press A to Start" : "Click to Start", 240, 340, true);
+			}
+			drawControlsHint();
 		}
-		drawControlsHint();
 		break;
 	case 2:
 		if(!is_game_cleared && boolean(state & 0x20)) {
