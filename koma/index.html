@@ -209,19 +209,7 @@ function getProcessingSketchId () { return 'koma'; }
 		var se_go = new buzz.sound( "./gameover", {
 		    formats: [ "mp3" ]
 		});
-		var se_falling = new buzz.sound( "./falling", {
-			preload: true,
-		    formats: [ "mp3" ]
-		});
 		var se_start = new buzz.sound( "./start", {
-			preload: true,
-		    formats: [ "mp3" ]
-		});
-		var se_jump = new buzz.sound( "./jump", {
-			preload: true,
-		    formats: [ "mp3" ]
-		});
-		var se_landing = new buzz.sound( "./landing", {
 			preload: true,
 		    formats: [ "mp3" ]
 		});
@@ -230,13 +218,12 @@ function getProcessingSketchId () { return 'koma'; }
 		    formats: [ "mp3" ]
 		});
 
-		// Low-latency Web Audio API engine for mobile & desktop
+		// Low-latency Web Audio API engine with pre-baked cached SE buffers
 		var AudioCtx = window.AudioContext || window.webkitAudioContext;
 		var audioCtx = null;
 		var audioBuffers = {};
 		var activeJumpSource = null;
 		var activeBgmSource = null;
-		var activeBgmGain = null;
 
 		function ensureAudioContext() {
 			if (!AudioCtx) return null;
@@ -271,15 +258,100 @@ function getProcessingSketchId () { return 'koma'; }
 			} catch (e) {}
 		}
 
+		// Shared waveform & PCM buffer baking helpers (computed once, cached as AudioBuffers)
+		function wavePulse(phase, duty) {
+			var f = phase - Math.floor(phase);
+			return f < (duty || 0.5) ? 1 : -1;
+		}
+		function waveTriangle(phase) {
+			var f = phase - Math.floor(phase);
+			return 1 - 4 * Math.abs(f - 0.5);
+		}
+		function waveSaw(phase) {
+			var f = phase - Math.floor(phase);
+			return 2 * f - 1;
+		}
+		function expSweep(startHz, endHz, p) {
+			return startHz * Math.pow(endHz / startHz, p);
+		}
+		function bakeSoundBuffer(ctx, durationSec, sampleFn) {
+			var sr = ctx.sampleRate || 44100;
+			var len = Math.max(1, Math.floor(sr * durationSec));
+			var buf = ctx.createBuffer(1, len, sr);
+			var data = buf.getChannelData(0);
+			var state = { phase: 0, sr: sr };
+			for (var i = 0; i < len; i++) {
+				var t = i / sr;
+				var p = i / len;
+				var s = sampleFn(t, p, state);
+				data[i] = s > 1 ? 1 : (s < -1 ? -1 : s);
+			}
+			return buf;
+		}
+
+		function bakeAllSynthSEs(ctx) {
+			// Jump: snappy 8-bit 25%-duty pulse upward sweep
+			audioBuffers["jump"] = bakeSoundBuffer(ctx, 0.14, function(t, p, st) {
+				var freq = expSweep(210, 640, p);
+				st.phase += freq / st.sr;
+				var atk = t < 0.004 ? (t / 0.004) : 1;
+				var env = atk * (1 - p) * (1 - p);
+				return wavePulse(st.phase, 0.25) * env * 0.24;
+			});
+
+			// Landing: short grounded low triangle thud + crisp tap noise
+			audioBuffers["landing"] = bakeSoundBuffer(ctx, 0.075, function(t, p, st) {
+				var freq = expSweep(180, 58, p);
+				st.phase += freq / st.sr;
+				var body = waveTriangle(st.phase) * (1 - p) * (1 - p) * 0.36;
+				var click = t < 0.014 ? (Math.random() * 2 - 1) * (1 - t / 0.014) * 0.16 : 0;
+				return body + click;
+			});
+
+			// Falling: classic retro descending whistle with subtle vibrato
+			audioBuffers["falling"] = bakeSoundBuffer(ctx, 0.58, function(t, p, st) {
+				var vib = 1 + 0.03 * Math.sin(2 * Math.PI * 14 * t);
+				var freq = expSweep(740, 115, p) * vib;
+				st.phase += freq / st.sr;
+				var atk = t < 0.01 ? (t / 0.01) : 1;
+				var env = atk * Math.pow(1 - p, 0.75);
+				var tone = waveTriangle(st.phase) * 0.65 + wavePulse(st.phase, 0.5) * 0.35;
+				return tone * env * 0.26;
+			});
+
+			// Missile launch: short descending retro blip (1 octave lower)
+			audioBuffers["missile"] = bakeSoundBuffer(ctx, 0.10, function(t, p, st) {
+				var freq = expSweep(260, 95, p);
+				st.phase += freq / st.sr;
+				var env = (1 - p) * (1 - p);
+				return wavePulse(st.phase, 0.5) * env * 0.16;
+			});
+
+			// Missile hit impact: punchy low saw + noise burst
+			audioBuffers["missileHit"] = bakeSoundBuffer(ctx, 0.14, function(t, p, st) {
+				var freq = expSweep(180, 48, p);
+				st.phase += freq / st.sr;
+				var env = Math.pow(1 - p, 1.5);
+				var noise = t < 0.04 ? (Math.random() * 2 - 1) * (1 - t / 0.04) * 0.18 : 0;
+				return waveSaw(st.phase) * env * 0.24 + noise;
+			});
+
+			// Missile hit combo chime: 2-note 8-bit chime (pitched via playbackRate)
+			audioBuffers["missileChime"] = bakeSoundBuffer(ctx, 0.18, function(t, p, st) {
+				var freq = t < 0.06 ? 523.25 : 784.88;
+				st.phase += freq / st.sr;
+				var env = Math.pow(1 - p, 1.3);
+				return wavePulse(st.phase, 0.5) * env * 0.16;
+			});
+		}
+
 		var buffersPreloaded = false;
 		function preloadAudioBuffers() {
 			if (buffersPreloaded || !audioCtx) return;
 			buffersPreloaded = true;
+			bakeAllSynthSEs(audioCtx);
 			loadAudioBuffer("gameover", "./gameover.mp3");
-			loadAudioBuffer("falling", "./falling.mp3");
 			loadAudioBuffer("start", "./start.mp3");
-			loadAudioBuffer("jump", "./jump.mp3");
-			loadAudioBuffer("landing", "./landing.mp3");
 			loadAudioBuffer("bgm", "./bgm.mp3");
 		}
 
@@ -300,7 +372,13 @@ function getProcessingSketchId () { return 'koma'; }
 		window.addEventListener("mousedown", unlockAudio, { passive: true });
 		ensureAudioContext();
 
-		function playWebAudioBuffer(name, volume, loop) {
+		function calcPanFromX(x) {
+			if (x === undefined || x === null || isNaN(x)) return 0;
+			var p = ((x - 240) / 240) * 0.85;
+			return Math.max(-0.9, Math.min(0.9, p));
+		}
+
+		function playWebAudioBuffer(name, volume, loop, playbackRate, delaySec, pan) {
 			var ctx = ensureAudioContext();
 			var buf = audioBuffers[name];
 			if (!ctx || !buf) return null;
@@ -308,11 +386,21 @@ function getProcessingSketchId () { return 'koma'; }
 				var src = ctx.createBufferSource();
 				src.buffer = buf;
 				src.loop = !!loop;
+				if (playbackRate && playbackRate !== 1) {
+					src.playbackRate.setValueAtTime(playbackRate, ctx.currentTime);
+				}
 				var gain = ctx.createGain();
 				gain.gain.setValueAtTime(volume, ctx.currentTime);
 				src.connect(gain);
-				gain.connect(ctx.destination);
-				src.start(0);
+				if (pan && Math.abs(pan) > 0.001 && ctx.createStereoPanner) {
+					var panner = ctx.createStereoPanner();
+					panner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), ctx.currentTime);
+					gain.connect(panner);
+					panner.connect(ctx.destination);
+				} else {
+					gain.connect(ctx.destination);
+				}
+				src.start(ctx.currentTime + (delaySec || 0));
 				return { source: src, gain: gain };
 			} catch (e) {
 				return null;
@@ -572,6 +660,23 @@ function getProcessingSketchId () { return 'koma'; }
 			}
 			ctx.imageSmoothingEnabled = prevSmooth;
 		}
+		var desktopBound = false;
+		function bindDesktopControls(pjs) {
+			if (isMobileDevice || desktopBound) return;
+			var canvas = document.getElementById("koma");
+			if (!canvas) return;
+			desktopBound = true;
+			canvas.addEventListener("contextmenu", function(e) {
+				e.preventDefault();
+			});
+			canvas.addEventListener("mousedown", function(e) {
+				if (e.button === 2) {
+					e.preventDefault();
+					unlockAudio();
+					if (pjs.onPadBPress) pjs.onPadBPress();
+				}
+			});
+		}
 		var bound = false;
 		function bindJavascript() {
 			var pjs = Processing.getInstanceById("koma");
@@ -579,6 +684,7 @@ function getProcessingSketchId () { return 'koma'; }
 				pjs.bindJavascript(this);
 				if (pjs.setMobileMode) pjs.setMobileMode(isMobileDevice);
 				bindMobileControls(pjs);
+				bindDesktopControls(pjs);
 				if (document.fonts && document.fonts.load) {
 					document.fonts.load('16px "Press Start 2P"').then(function() {
 						crispGlyphCache = {};
@@ -603,13 +709,7 @@ function getProcessingSketchId () { return 'koma'; }
 			activeJumpSource = null;
 			fadeOutNode(activeBgmSource, 0.05);
 			activeBgmSource = null;
-			if (!playWebAudioBuffer("falling", 1.0, false)) {
-				try {
-					se_jump.fadeOut(20);
-					bgm.fadeOut(20);
-					se_falling.play();
-				} catch (e) {}
-			}
+			playWebAudioBuffer("falling", 1.0, false);
 		}
 		function sePlayGameover() {
 			if (!playWebAudioBuffer("gameover", 1.0, false)) {
@@ -621,22 +721,15 @@ function getProcessingSketchId () { return 'koma'; }
 				try { se_start.play(); } catch (e) {}
 			}
 		}
-		function sePlayJump() {
+		function sePlayJump(x) {
 			fadeOutNode(activeJumpSource, 0.02);
-			activeJumpSource = playWebAudioBuffer("jump", 0.6, false);
-			if (!activeJumpSource) {
-				try { se_jump.setVolume(60).stop().play(); } catch (e) {}
-			}
+			activeJumpSource = playWebAudioBuffer("jump", 1.0, false, 1, 0, calcPanFromX(x));
 		}
-		function sePlayLanding() {
+		function sePlayLanding(volume, x) {
 			fadeOutNode(activeJumpSource, 0.02);
 			activeJumpSource = null;
-			if (!playWebAudioBuffer("landing", 1.0, false)) {
-				try {
-					se_jump.fadeOut(20);
-					se_landing.stop().play();
-				} catch (e) {}
-			}
+			var vol = (volume !== undefined) ? Math.max(0.05, Math.min(1.0, volume)) : 1.0;
+			playWebAudioBuffer("landing", vol, false, 1, 0, calcPanFromX(x));
 		}
 		function bgmPlay() {
 			fadeOutNode(activeBgmSource, 0.03);
@@ -645,56 +738,14 @@ function getProcessingSketchId () { return 'koma'; }
 				try { bgm.stop().loop().setVolume(80).play(); } catch (e) {}
 			}
 		}
-		function sePlayMissile() {
-			var ctx = ensureAudioContext();
-			if (!ctx) return;
-			try {
-				var now = ctx.currentTime;
-				var osc = ctx.createOscillator();
-				var gain = ctx.createGain();
-				osc.type = "square";
-				osc.frequency.setValueAtTime(520, now);
-				osc.frequency.exponentialRampToValueAtTime(190, now + 0.09);
-				gain.gain.setValueAtTime(0.12, now);
-				gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-				osc.connect(gain);
-				gain.connect(ctx.destination);
-				osc.start(now);
-				osc.stop(now + 0.1);
-			} catch (e) {}
+		function sePlayMissile(x) {
+			playWebAudioBuffer("missile", 1.0, false, 1, 0, calcPanFromX(x));
 		}
-		function sePlayMissileHit(combo) {
-			var ctx = ensureAudioContext();
-			if (!ctx) return;
-			try {
-				var now = ctx.currentTime;
-				// Punchy impact thump
-				var osc1 = ctx.createOscillator();
-				var g1 = ctx.createGain();
-				osc1.type = "sawtooth";
-				osc1.frequency.setValueAtTime(180, now);
-				osc1.frequency.exponentialRampToValueAtTime(48, now + 0.12);
-				g1.gain.setValueAtTime(0.22, now);
-				g1.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-				osc1.connect(g1);
-				g1.connect(ctx.destination);
-				osc1.start(now);
-				osc1.stop(now + 0.14);
-
-				// Pitch-rising score/combo chime
-				var osc2 = ctx.createOscillator();
-				var g2 = ctx.createGain();
-				var baseFreq = 523.25 * Math.pow(1.12246, Math.min((combo || 1) - 1, 10));
-				osc2.type = "square";
-				osc2.frequency.setValueAtTime(baseFreq, now + 0.03);
-				osc2.frequency.setValueAtTime(baseFreq * 1.5, now + 0.09);
-				g2.gain.setValueAtTime(0.14, now + 0.03);
-				g2.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
-				osc2.connect(g2);
-				g2.connect(ctx.destination);
-				osc2.start(now + 0.03);
-				osc2.stop(now + 0.2);
-			} catch (e) {}
+		function sePlayMissileHit(combo, x) {
+			var pan = calcPanFromX(x);
+			playWebAudioBuffer("missileHit", 1.0, false, 1, 0, pan);
+			var rate = Math.pow(1.12246, Math.min((combo || 1) - 1, 10));
+			playWebAudioBuffer("missileChime", 1.0, false, rate, 0.025, pan);
 		}
 		</script>
 	</head>

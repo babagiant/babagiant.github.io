@@ -5,7 +5,7 @@ JavaScript javascript;
 
 int mode = 0;
 int state = 0;
-int gameover_wait = 60*3;
+int gameover_wait = 150;
 boolean is_mouse_trg = false;
 boolean is_mouse_pressed_pre = false;
 boolean is_mobile_mode = false;
@@ -105,14 +105,15 @@ void draw()
 {
 	background(32);
 
-	// mouse trigger
-	if(!is_mouse_pressed_pre && mousePressed) {
+	// mouse trigger (left button only; right click fires missile via onPadBPress)
+	boolean left_pressed = mousePressed && (mouseButton == LEFT);
+	if(!is_mouse_pressed_pre && left_pressed) {
 		is_mouse_trg = true;
 	}
 	else {
 		is_mouse_trg = false;
 	}
-	is_mouse_pressed_pre = mousePressed;
+	is_mouse_pressed_pre = left_pressed;
 
 	// koma action & change mode
 	switch(mode) {
@@ -246,7 +247,9 @@ void draw()
 				score++;
 				if(koma.is_just_landing()) {
 					if(javascript != null) {
-						javascript.sePlayLanding();
+						float norm = constrain(koma.get_landing_speed() / 10.0, 0.1, 1.0);
+						float vol = pow(norm, 1.3);
+						javascript.sePlayLanding(vol, kx);
 					}
 				}
 			}
@@ -269,12 +272,12 @@ void draw()
 		plate[i].drawBack();
 		plate[i].draw();
 	}
-	koma.draw();
 	for(int i = 0; i < num_missiles; i++) {
 		if(missiles[i].m_active) {
 			missiles[i].draw();
 		}
 	}
+	koma.draw();
 	for(int i = 0; i < num_effects; i++) {
 		if(effects[i].m_active) {
 			effects[i].draw();
@@ -310,6 +313,7 @@ void draw()
 		if(boolean(state & 0x40)) {
 			printText(is_mobile_mode ? "Press A to Start" : "Click to Start", 240, 340, true);
 		}
+		drawControlsHint();
 		break;
 	case 2:
 		if(boolean(state & 0x20)) {
@@ -357,13 +361,42 @@ void printText(String c, int x, int y, boolean centered)
 	textAlign(LEFT);
 }
 
+void printHintLine(String c, int x, int y)
+{
+	if(javascript != null) {
+		javascript.drawCrispText(c, x, y, 16, true, 190, 204, 214);
+		return;
+	}
+	textFont(uiFont, 16);
+	textAlign(CENTER);
+	fill(32, 32, 32);
+	text(c, x + 2, y + 2);
+	fill(190, 204, 214);
+	text(c, x, y);
+	textAlign(LEFT);
+}
+
+void drawControlsHint()
+{
+	if(is_mobile_mode) {
+		printHintLine("STICK : MOVE   ", 240, 388);
+		printHintLine("    A : JUMP   ", 240, 416);
+		printHintLine("    B : MISSILE", 240, 444);
+	}
+	else {
+		printHintLine("  MOUSE : MOVE   ", 240, 388);
+		printHintLine("L-CLICK : JUMP   ", 240, 416);
+		printHintLine("R-CLICK : MISSILE", 240, 444);
+	}
+}
+
 void spawnMissile()
 {
 	for(int i = 0; i < num_missiles; i++) {
 		if(!missiles[i].m_active) {
 			missiles[i].spawn(koma.getx(), koma.gety());
 			if(javascript != null) {
-				javascript.sePlayMissile();
+				javascript.sePlayMissile(missiles[i].m_x);
 			}
 			return;
 		}
@@ -431,10 +464,10 @@ void updateMissiles()
 				last_hit_ms = now;
 				int pts = 100 * hit_mult;
 				score += pts;
-				String label = hit_combo >= 2 ? ("+" + pts + " x" + hit_mult) : ("+" + pts);
+				String label = "+" + pts;
 				spawnPopup(mx, my - 12, label, hit_combo >= 2);
 				if(javascript != null) {
-					javascript.sePlayMissileHit(hit_combo);
+					javascript.sePlayMissileHit(hit_combo, mx);
 				}
 			}
 		}
@@ -508,6 +541,7 @@ class CKoma {
 	float m_sc;
 	boolean m_is_falled;
 	boolean m_is_just_landing;
+	float m_landing_speed;
 	int m_jumpCnt;
 	int m_stunTimer;
 
@@ -523,6 +557,7 @@ class CKoma {
 		m_rot = 0;
 		m_is_falled = false;
 		m_is_just_landing = false;
+		m_landing_speed = 0;
 		m_jumpCnt = 0;
 		m_stunTimer = 0;
 		m_sc = 1;
@@ -548,12 +583,13 @@ class CKoma {
 			m_vz = vz;
 			m_jumpCnt++;
 			if(javascript != null) {
-				javascript.sePlayJump();
+				javascript.sePlayJump(m_x);
 			}
 		}
 	}
 	boolean is_falled() { return m_is_falled; }
 	boolean is_just_landing() { return m_is_just_landing; }
+	float get_landing_speed() { return m_landing_speed; }
 	boolean is_stunned() { return m_stunTimer > 0; }
 	void knockback(float kvx, float kvy, int stunFrames)
 	{
@@ -585,6 +621,7 @@ class CKoma {
 					m_z = 0;
 					if(m_vz < -1) {
 						m_is_just_landing = true;
+						m_landing_speed = -m_vz;
 						m_vz *= -0.5;
 					}
 					else {
